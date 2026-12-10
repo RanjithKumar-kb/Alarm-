@@ -1,0 +1,659 @@
+{
+  "users": [
+    {
+      "id": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "email": "demo.member@smartalarm.local",
+      "passwordHash": "b2fcb4ad87dd493bfa371926d9717b30:5d2b18a79f14223ec2ffab8d2422b7f725012e82f806b4bd4090d6e244f6fd6d3da442c73532dd634f4cd555f44eebe7da95da508fb92288fd83a8dbc7f44f6c",
+      "fullName": "Karthik",
+      "role": "admin",
+      "onboardingCompleted": true,
+      "createdAt": "2026-12-10T08:04:31.817Z",
+      "updatedAt": "2026-12-10T08:04:31.817Z"
+    }
+  ],
+  "userPreferences": [
+    {
+      "id": "41315fff-38f7-427b-99e8-6d94e123001f",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "preferredLanguage": "tanglish",
+      "defaultPersonalityMode": "caring",
+      "dailyRoutineSummary": "Wake up early for morning walk, filter coffee, and focused deep work before 9:00 AM.",
+      "wakeTargetTime": "06:30",
+      "sleepTargetTime": "22:30",
+      "consentAiMemory": true,
+      "consentVoiceRecording": true,
+      "updatedAt": "2026-12-10T08:04:31.907Z"
+    }
+  ],
+  "userGoals": [
+    {
+      "id": "275c6b76-edbb-4ed5-ae0f-2e7e88b1325e",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "title": "30-minute brisk morning walk & stretch",
+      "category": "health",
+      "targetFrequency": "daily",
+      "priority": 1,
+      "isActive": true,
+      "streakDays": 4,
+      "createdAt": "2026-12-10T08:04:31.907Z"
+    },
+    {
+      "id": "b2467aa1-0240-4f7d-976e-5732e50ef048",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "title": "Finish 45 minutes of focused study before checking phone",
+      "category": "study",
+      "targetFrequency": "weekdays",
+      "priority": 2,
+      "isActive": true,
+      "streakDays": 2,
+      "createdAt": "2026-12-10T08:04:31.907Z"
+    }
+  ],
+  "alarms": [
+    {
+      "id": "83f76d52-8e00-49bf-8de2-7a472681c4e9",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "label": "Morning Wake-Up & Warm Water",
+      "timeHhmm": "06:30",
+      "daysOfWeek": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "isEnabled": false,
+      "snoozeLimit": 3,
+      "snoozeMinutes": 5,
+      "personalityMode": "caring",
+      "language": "tanglish",
+      "challengeType": "speak_phrase",
+      "challengeTarget": "I am awake and ready for my morning routine",
+      "customContext": "Wake Karthik gently for warm water, sunlight, and starting the morning fresh.",
+      "routineCategory": "wake_up",
+      "durationMinutes": 30,
+      "completedDates": [],
+      "cachedDialogueId": "bdb850c7-4c6f-442a-b39c-3d31e315462b",
+      "cachedAudioAssetId": "dd832836-b6dd-43f7-820a-0564a5bed149",
+      "createdAt": "2026-12-10T08:04:31.907Z",
+      "updatedAt": "2026-12-10T08:07:54.919Z"
+    },
+    {
+      "id": "75a2367f-5a85-41b1-bfa1-a31168f2cfca",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "label": "Deep Focus & Study Block",
+      "timeHhmm": "09:00",
+      "daysOfWeek": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "isEnabled": false,
+      "snoozeLimit": 1,
+      "snoozeMinutes": 5,
+      "personalityMode": "motivational",
+      "language": "english",
+      "challengeType": "movement",
+      "challengeTarget": "15 morning steps",
+      "customContext": "Remind them to sit down with water, silence social apps, and focus for 45 minutes.",
+      "routineCategory": "focus_work",
+      "durationMinutes": 60,
+      "completedDates": [],
+      "cachedDialogueId": null,
+      "cachedAudioAssetId": null,
+      "createdAt": "2026-12-10T08:04:31.907Z",
+      "updatedAt": "2026-12-10T08:05:38.482Z"
+    },
+    {
+      "id": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "label": "Lunch & Hydration Check-In",
+      "timeHhmm": "13:40",
+      "daysOfWeek": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "isEnabled": true,
+      "snoozeLimit": 2,
+      "snoozeMinutes": 1,
+      "personalityMode": "strict",
+      "language": "tamil",
+      "challengeType": "photo_object",
+      "challengeTarget": "Water bottle or lunch plate",
+      "customContext": "Insist they step away from the screen, drink water, and eat lunch properly.",
+      "routineCategory": "meals_water",
+      "durationMinutes": 45,
+      "completedDates": [],
+      "cachedDialogueId": null,
+      "cachedAudioAssetId": null,
+      "createdAt": "2026-12-10T08:04:31.907Z",
+      "updatedAt": "2026-12-10T08:09:28.932Z"
+    },
+    {
+      "id": "30526dfb-8f9c-4625-9a3a-f7496fe5b278",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "label": "Evening Walk & Stretch",
+      "timeHhmm": "17:45",
+      "daysOfWeek": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "isEnabled": false,
+      "snoozeLimit": 2,
+      "snoozeMinutes": 5,
+      "personalityMode": "strict",
+      "language": "tanglish",
+      "challengeType": "movement",
+      "challengeTarget": "15 brisk steps",
+      "customContext": "Push them out the door for fresh evening air and movement.",
+      "routineCategory": "fitness",
+      "durationMinutes": 40,
+      "completedDates": [],
+      "cachedDialogueId": "2e295528-45f5-498b-8521-2ce12ae66f1c",
+      "cachedAudioAssetId": "d2df8abe-bf94-407d-92e7-31dc75394cb7",
+      "createdAt": "2026-12-10T08:04:31.907Z",
+      "updatedAt": "2026-12-10T08:06:23.805Z"
+    },
+    {
+      "id": "98e8b707-9998-44a5-b6ef-6bc473e4fe88",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "label": "Night Wind-Down & Phone Off",
+      "timeHhmm": "22:30",
+      "daysOfWeek": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "isEnabled": false,
+      "snoozeLimit": 1,
+      "snoozeMinutes": 10,
+      "personalityMode": "funny",
+      "language": "english",
+      "challengeType": "qr_scan",
+      "challengeTarget": "MORNING-KITCHEN-QR",
+      "customContext": "Tease them to stop scrolling reels and go to sleep on time.",
+      "routineCategory": "wind_down",
+      "durationMinutes": 20,
+      "completedDates": [],
+      "cachedDialogueId": null,
+      "cachedAudioAssetId": null,
+      "createdAt": "2026-12-10T08:04:31.907Z",
+      "updatedAt": "2026-12-10T08:05:32.798Z"
+    }
+  ],
+  "voiceConfiguration": [
+    {
+      "id": "voice-cfg-v1-gemini",
+      "configVersion": "1.0.0",
+      "provider": "gemini-tts",
+      "modelId": "gemini-3.8-flash-tts",
+      "speakerId": "Kore",
+      "voicePersonaDescription": "Mature late-50s South Indian Auntie with warm yet firm family authority, natural Indian English and Tamil-inflected cadence, clear unhurried articulation, affectionate concern blended with playful strictness, conversational breathing rhythm, never robotic.",
+      "sampleRateHz": 24000,
+      "pace": 1,
+      "isActive": true,
+      "lockedByAdmin": true,
+      "updatedBy": "system-bootstrap",
+      "createdAt": "2026-12-10T07:45:49.986Z"
+    }
+  ],
+  "generatedDialogues": [
+    {
+      "id": "fb20e331-5644-496e-b0c3-92879400d682",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "30526dfb-8f9c-4625-9a3a-f7496fe5b278",
+      "language": "tanglish",
+      "personalityMode": "strict",
+      "snoozeCount": 1,
+      "dialogueText": "Dei Karthik, 8:05 AM aachuda, already one snooze—enna indha late-u? Ezhundhiri kanna, drink warm water and get out for your 30-minute brisk walk and stretch, don't break your 4-day streak! Filter coffee and your morning study block are waiting before 9:00 AM, seekiram ready aagu!",
+      "spokenScript": "Dei Karthik, eight oh five aachuda, already one snooze, enna indha late-u? Ezhundhiri kanna, drink warm water and get out for your thirty-minute brisk walk and stretch, don't break your four-day streak! Filter coffee and your morning study block are waiting before nine A M, seekiram ready aagu!",
+      "emotionalCues": [
+        "firm",
+        "brisk",
+        "warm"
+      ],
+      "referencedGoal": "30-minute brisk morning walk & stretch (4-day streak) and focused study before 9:00 AM",
+      "reasoningModel": "gemini-4-hydrogen",
+      "dialogueHash": "0d8bf965c59020f99e56aad9706e8c15ecf7360a43bbb13708bf546832c7919a",
+      "createdAt": "2026-12-10T08:05:33.395Z"
+    },
+    {
+      "id": "db7b05cd-8ddd-4947-a811-c444dd8c3672",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": null,
+      "language": "tamil",
+      "personalityMode": "caring",
+      "snoozeCount": 0,
+      "dialogueText": "கார்த்திக் கண்ணா, மணி மதியம் 1:35 ஆச்சுப்பா, எழுந்திரு! முதல்ல ஒரு டம்ளர் வெதுவெதுப்பான தண்ணி குடிச்சுட்டு, கொஞ்சம் பிரெஷ் காத்து வாங்கிட்டு வா. உன்னோட 4 நாள் health streak-ஐ விட்டுறாத, நல்லா stretch பண்ணு. Voice Studio Audition வேற இருக்குல்ல, சட்டுனு filter coffee குடிச்சுட்டு சுறுசுறுப்பா கிளம்பு ராஜா!",
+      "spokenScript": "Karthik கண்ணா, மணி மதியம் ஒன்னு முப்பத்தைஞ்சு ஆச்சுப்பா, எழுந்திரு! முதல்ல ஒரு டம்ளர் வெதுவெதுப்பான தண்ணி குடிச்சுட்டு, கொஞ்சம் fresh air வாங்கிட்டு வா. உன்னோட நாலு நாள் health streak விட்றாத, நல்லா stretch பண்ணு. Voice Studio Audition வேற இருக்குல்ல, சட்டுனு filter coffee குடிச்சுட்டு, சுறுசுறுப்பா கிளம்பு ராஜா!",
+      "emotionalCues": [
+        "warm",
+        "nurturing",
+        "firm"
+      ],
+      "referencedGoal": "30-minute brisk morning walk & stretch (health, streak 4d) and Voice Studio Audition",
+      "reasoningModel": "gemini-4-hydrogen",
+      "dialogueHash": "2129b39f35f29ea3219ce441a96b0ed7078c3120fc5edc4a7cac0fc3eba89be0",
+      "createdAt": "2026-12-10T08:06:00.270Z"
+    },
+    {
+      "id": "2e295528-45f5-498b-8521-2ce12ae66f1c",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "30526dfb-8f9c-4625-9a3a-f7496fe5b278",
+      "language": "tanglish",
+      "personalityMode": "strict",
+      "snoozeCount": 0,
+      "dialogueText": "Karthik, mani 5:45 aayiduchu, stop sitting inside like this and get up! Lace up your shoes right now and step out for your evening walk and stretch. Unnoda 4-day health streak-ah waste pannidatha, go catch some fresh evening air. Seekiram kelambu pa, no excuses!",
+      "spokenScript": "Karthik, mani five forty-five aayiduchu, stop sitting inside like this, and get up. Lace up your shoes right now, and step out for your evening walk and stretch. Unnoda four day health streak ah waste pannidatha, go catch some fresh evening air. Seekiram kelambu pa, no excuses.",
+      "emotionalCues": [
+        "firm",
+        "brisk",
+        "motivating"
+      ],
+      "referencedGoal": "4-day health streak (Evening Walk & Stretch)",
+      "reasoningModel": "gemini-4-hydrogen",
+      "dialogueHash": "69e3739b4b64c2d8db2f17b83e105096e2c9db5597ad4f705c31769fa22b2356",
+      "createdAt": "2026-12-10T08:06:18.199Z"
+    },
+    {
+      "id": "f78d70fa-bf05-442c-814d-874701ce271c",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "30526dfb-8f9c-4625-9a3a-f7496fe5b278",
+      "language": "tanglish",
+      "personalityMode": "strict",
+      "snoozeCount": 1,
+      "dialogueText": "One snooze-ku mela venam, Karthik, look at the time—8:06 AM! Indha sombal ellam podhum, drink warm water and step out the door for fresh air and a brisk walk. Your 45-minute focused study is waiting before 9:00 AM, so protect your streaks and kelambu!",
+      "spokenScript": "One snooze-ku mela venam, Karthik, look at the time, 8:06 AM! Indha sombal ellam podhum, drink warm water, and step out the door for fresh air and a brisk walk. Your 45-minute focused study is waiting before 9:00 AM, so protect your streaks, and kelambu!",
+      "emotionalCues": [
+        "firm",
+        "brisk",
+        "teasing"
+      ],
+      "referencedGoal": "30-minute brisk morning walk & stretch and 45 minutes of focused study before 9:00 AM",
+      "reasoningModel": "gemini-4-hydrogen",
+      "dialogueHash": "1878201e0ee778ab036c4ca976fbf66508f8791536a0e43d5b44b9afeb92612e",
+      "createdAt": "2026-12-10T08:06:34.361Z"
+    },
+    {
+      "id": "b7c5b1e6-d00e-4787-bac5-fcd7b90c6015",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "language": "tamil",
+      "personalityMode": "caring",
+      "snoozeCount": 0,
+      "dialogueText": "ஏன்பா கார்த்திக், மணி மதியம் 1:37 ஆகுது, இன்னும் அந்த screen-ஐயே பார்த்துக்கிட்டு உக்காந்திருக்கியா? உடனே வேலையை நிறுத்திட்டு எழுந்திரு, முதல்ல ஒரு பெரிய டம்ளர் தண்ணி குடி. நேரத்துக்கு நல்ல சத்தான மதிய சாப்பாடு சாப்பிட்டா தானே உன்னோட health-ம் energy-ம் நல்லா இருக்கும்? சாப்பாட்டை தள்ளிப் போடாத ராஜா, சட்டுனு போய் நிம்மதியா சாப்பிட்டு வா!",
+      "spokenScript": "ஏன்பா கார்த்திக், மணி மதியம் ஒண்ணு முப்பத்தேழு ஆகுது, இன்னும் அந்த ஸ்கிரீனையே பார்த்துக்கிட்டு உக்காந்திருக்கியா? உடனே வேலையை நிறுத்திட்டு எழுந்திரு, முதல்ல ஒரு பெரிய டம்ளர் தண்ணி குடி. நேரத்துக்கு நல்ல சத்தான மதிய சாப்பாடு சாப்பிட்டா தானே, உன்னோட ஹெல்த்தும் எனர்ஜியும் நல்லா இருக்கும்? சாப்பாட்டை தள்ளிப் போடாத ராஜா, சட்டுனு போய் நிம்மதியா சாப்பிட்டு வா.",
+      "emotionalCues": [
+        "warm",
+        "nurturing",
+        "firm"
+      ],
+      "referencedGoal": "Lunch & Hydration Check-In",
+      "reasoningModel": "gemini-4-hydrogen",
+      "dialogueHash": "10eafd102e2c6e8302e86e94cafa9e4e2848cb129f3ba817f2a509f6bd847671",
+      "createdAt": "2026-12-10T08:07:14.196Z"
+    },
+    {
+      "id": "bdb850c7-4c6f-442a-b39c-3d31e315462b",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "83f76d52-8e00-49bf-8de2-7a472681c4e9",
+      "language": "tanglish",
+      "personalityMode": "caring",
+      "snoozeCount": 0,
+      "dialogueText": "Good morning Karthik kanna, it's 6:30 already! Ezhundhiri da, first drink a glass of warm water and step out for some fresh morning sunlight. Keep your 4-day walk streak going strong, and no touching the phone until after your filter coffee and study time!",
+      "spokenScript": "Good morning, Karthik kanna, it's six thirty already. Ezhundhiri da, first drink a glass of warm water and step out for some fresh morning sunlight. Keep your four day walk streak going strong, and no touching the phone until after your filter coffee and study time.",
+      "emotionalCues": [
+        "warm",
+        "nurturing",
+        "gently firm"
+      ],
+      "referencedGoal": "30-minute brisk morning walk & stretch (4d streak) and focused study before phone",
+      "reasoningModel": "gemini-4-hydrogen",
+      "dialogueHash": "2e0ae6e0701ab722159000f3639aeeabcfc4755a9608598c922fc3164245b0f2",
+      "createdAt": "2026-12-10T08:07:48.881Z"
+    },
+    {
+      "id": "55462e26-7ea2-4785-87b6-b0ef590a0df8",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "language": "tamil",
+      "personalityMode": "caring",
+      "snoozeCount": 1,
+      "dialogueText": "என்னப்பா கார்த்திக், ஒரு தடவை snooze பண்ணது போதாதா, இன்னும் போனைப் பார்த்துட்டு படுத்துட்டு இருக்க? மணி 8:07 ஆச்சு, சட்டுனு எந்திரிச்சு வெதுவெதுப்பான தண்ணி குடிச்சுட்டு வெளியில பிரெஷ் காத்து வாங்கிட்டு வா. 9 மணிக்குள்ள உன் 4 நாள் walk streak, அப்புறம் 45 நிமிஷம் study எல்லாத்தையும் முடிச்சுட்டு நல்லா சாப்பிடணும், போனை வச்சுட்டு கிளம்பு ராஜா!",
+      "spokenScript": "என்னப்பா கார்த்திக், ஒரு தடவை snooze பண்ணது போதாதா, இன்னும் போனைப் பார்த்துட்டு படுத்துட்டு இருக்க? மணி எட்டு ஏழு ஆச்சு, சட்டுனு எந்திரிச்சு, வெதுவெதுப்பான தண்ணி குடிச்சுட்டு, வெளியில பிரெஷ் காத்து வாங்கிட்டு வா. ஒன்பது மணிக்குள்ள உன் நாலு நாள் walk streak, அப்புறம் நாற்பத்தைஞ்சு நிமிஷம் study எல்லாத்தையும் முடிச்சுட்டு, நல்லா சாப்பிடணும், போனை வச்சுட்டு கிளம்பு ராஜா!",
+      "emotionalCues": [
+        "warm",
+        "teasing",
+        "firm"
+      ],
+      "referencedGoal": "30-minute brisk morning walk & stretch (4-day streak) and 45 minutes of focused study before 9:00 AM",
+      "reasoningModel": "gemini-4-hydrogen",
+      "dialogueHash": "fbc67669b640ceb8c3aca3be0800a8bde66802887858177f9f69af1e9e54e130",
+      "createdAt": "2026-12-10T08:08:01.196Z"
+    },
+    {
+      "id": "07c6710e-d156-43ab-8a34-8c20cf00eb60",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "language": "tamil",
+      "personalityMode": "strict",
+      "snoozeCount": 0,
+      "dialogueText": "போதும் கார்த்திக், மணி 1:40 ஆகுது! இன்னும் அந்த screen-ஐயே பார்த்துக்கிட்டு இருந்தா வேலைக்கு ஆகாது, உடனே எந்திரிச்சு தள்ளி வா. முதல்ல ஒரு டம்ளர் தண்ணி குடி, அப்புறம் நேரத்துக்குச் சூடா மதிய சாப்பாடு சாப்பிடு. உடம்புல தெம்பு இருந்தா தானே உன்னோட எல்லா வேலைகளையும் சிறப்பா முடிக்க முடியும், தாமதிக்காம உடனே சாப்பிடப் போ!",
+      "spokenScript": "போதும் கார்த்திக், மணி ஒன்னே நாப்பது ஆகுது. இன்னும் அந்த ஸ்கிரீனையே பார்த்துக்கிட்டு இருந்தா வேலைக்கு ஆகாது, உடனே எந்திரிச்சு தள்ளி வா. முதல்ல ஒரு டம்ளர் தண்ணி குடி, அப்புறம் நேரத்துக்கு சூடா மதிய சாப்பாடு சாப்பிடு. உடம்புல தெம்பு இருந்தா தானே உன்னோட எல்லா வேலைகளையும் சிறப்பா முடிக்க முடியும், தாமதிக்காம உடனே சாப்பிடப் போ.",
+      "emotionalCues": [
+        "firm",
+        "brisk",
+        "caring"
+      ],
+      "referencedGoal": "Lunch & Hydration Check-In",
+      "reasoningModel": "gemini-4-hydrogen",
+      "dialogueHash": "6ffc7bab4f909b81046eb77afb40393e3dc3bbca85fd227646cf0bc78f02e233",
+      "createdAt": "2026-12-10T08:10:15.954Z"
+    },
+    {
+      "id": "5685766b-2977-486d-bb31-9ddf9946cb4a",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": null,
+      "language": "tanglish",
+      "personalityMode": "caring",
+      "snoozeCount": 0,
+      "dialogueText": "Dei Karthik, mani 8:10 aachu pa, romba nerama thoongardhu pothum! Ezhundhiri kanna, finish your warm water, do your brisk walk and stretch to keep that 4-day streak alive, and get ready for your Voice Studio Audition before 9:00 AM.",
+      "spokenScript": "Dei Karthik, mani 8:10 aachu pa, romba nerama thoongardhu pothum! Ezhundhiri kanna, finish your warm water, do your brisk walk and stretch to keep that 4-day streak alive, and get ready for your Voice Studio Audition before 9:00 AM.",
+      "emotionalCues": [
+        "warm",
+        "firm",
+        "encouraging"
+      ],
+      "referencedGoal": "30-minute brisk morning walk & stretch (health, streak 4d)",
+      "reasoningModel": "gemini-3.5-flash-lite",
+      "dialogueHash": "68f6191ebd70b2269dc3b316b1a3925b015781b77fb6b4d4a2332c0a9f8c0edc",
+      "createdAt": "2026-12-10T08:10:28.914Z"
+    }
+  ],
+  "audioAssets": [
+    {
+      "id": "391c35d0-6521-4004-9800-08f712a3ba13",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "dialogueId": "fb20e331-5644-496e-b0c3-92879400d682",
+      "voiceConfigVersion": "1.0.0",
+      "provider": "gemini-tts",
+      "modelId": "gemini-3.8-flash-tts",
+      "speakerId": "Kore",
+      "languageCode": "en-IN",
+      "cacheKey": "f7196e4938b06b548216b0b18fa673e32be95742e1fe29d422a426a0fe05736c",
+      "mimeType": "audio/wav",
+      "byteSize": 947120,
+      "storagePath": "/app/applet/data/audio_cache/f7196e4938b06b548216b0b18fa673e32be95742e1fe29d422a426a0fe05736c.wav",
+      "createdAt": "2026-12-10T08:05:40.038Z"
+    },
+    {
+      "id": "f5b647ed-618f-43d3-96af-d1e56d2b0378",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "dialogueId": "db7b05cd-8ddd-4947-a811-c444dd8c3672",
+      "voiceConfigVersion": "1.0.0",
+      "provider": "gemini-tts",
+      "modelId": "gemini-3.8-flash-tts",
+      "speakerId": "Kore",
+      "languageCode": "ta-IN",
+      "cacheKey": "558f782b336415594bd9d835446e6eddb99503ae87ac8ec29be8f365497dbb93",
+      "mimeType": "audio/wav",
+      "byteSize": 979280,
+      "storagePath": "/app/applet/data/audio_cache/558f782b336415594bd9d835446e6eddb99503ae87ac8ec29be8f365497dbb93.wav",
+      "createdAt": "2026-12-10T08:06:06.966Z"
+    },
+    {
+      "id": "d2df8abe-bf94-407d-92e7-31dc75394cb7",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "dialogueId": "2e295528-45f5-498b-8521-2ce12ae66f1c",
+      "voiceConfigVersion": "1.0.0",
+      "provider": "gemini-tts",
+      "modelId": "gemini-3.8-flash-tts",
+      "speakerId": "Kore",
+      "languageCode": "en-IN",
+      "cacheKey": "d0deae83e8c998228125acd1eff0b5f27e62ff4e348de15fc3a011a1d59086e5",
+      "mimeType": "audio/wav",
+      "byteSize": 858320,
+      "storagePath": "/app/applet/data/audio_cache/d0deae83e8c998228125acd1eff0b5f27e62ff4e348de15fc3a011a1d59086e5.wav",
+      "createdAt": "2026-12-10T08:06:23.804Z"
+    },
+    {
+      "id": "1ea6938c-754b-4b31-bc33-e618a33069fa",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "dialogueId": "f78d70fa-bf05-442c-814d-874701ce271c",
+      "voiceConfigVersion": "1.0.0",
+      "provider": "gemini-tts",
+      "modelId": "gemini-3.8-flash-tts",
+      "speakerId": "Kore",
+      "languageCode": "en-IN",
+      "cacheKey": "f997edfc7a33dfab30b2dc612d997ae99b734b4eccdd01572fe650c5a7113db2",
+      "mimeType": "audio/wav",
+      "byteSize": 853520,
+      "storagePath": "/app/applet/data/audio_cache/f997edfc7a33dfab30b2dc612d997ae99b734b4eccdd01572fe650c5a7113db2.wav",
+      "createdAt": "2026-12-10T08:06:40.624Z"
+    },
+    {
+      "id": "dd832836-b6dd-43f7-820a-0564a5bed149",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "dialogueId": "bdb850c7-4c6f-442a-b39c-3d31e315462b",
+      "voiceConfigVersion": "1.0.0",
+      "provider": "gemini-tts",
+      "modelId": "gemini-3.8-flash-tts",
+      "speakerId": "Kore",
+      "languageCode": "en-IN",
+      "cacheKey": "e1597383d0f49c337e2e5a409f2cbfe6e969fc41e5d9bb61218bd6624bfb3495",
+      "mimeType": "audio/wav",
+      "byteSize": 859280,
+      "storagePath": "/app/applet/data/audio_cache/e1597383d0f49c337e2e5a409f2cbfe6e969fc41e5d9bb61218bd6624bfb3495.wav",
+      "createdAt": "2026-12-10T08:07:54.918Z"
+    },
+    {
+      "id": "d654a658-dda8-4369-8397-8c961c7fb33b",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "dialogueId": "55462e26-7ea2-4785-87b6-b0ef590a0df8",
+      "voiceConfigVersion": "1.0.0",
+      "provider": "gemini-tts",
+      "modelId": "gemini-3.8-flash-tts",
+      "speakerId": "Kore",
+      "languageCode": "ta-IN",
+      "cacheKey": "df0226fbf40417214fe6fabb8dc7f4acb6372428ac4f7aa8f804076301e90009",
+      "mimeType": "audio/wav",
+      "byteSize": 1152080,
+      "storagePath": "/app/applet/data/audio_cache/df0226fbf40417214fe6fabb8dc7f4acb6372428ac4f7aa8f804076301e90009.wav",
+      "createdAt": "2026-12-10T08:08:08.663Z"
+    },
+    {
+      "id": "ff219dad-d6e7-4627-a0ac-a2804e9892fd",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "dialogueId": "5685766b-2977-486d-bb31-9ddf9946cb4a",
+      "voiceConfigVersion": "1.0.0",
+      "provider": "gemini-tts",
+      "modelId": "gemini-3.8-flash-tts",
+      "speakerId": "Kore",
+      "languageCode": "en-IN",
+      "cacheKey": "4a3e2fa07b6f385a7bfddef334c62a9ef0f6e6bd616fbae7b149e42ade9c22b4",
+      "mimeType": "audio/wav",
+      "byteSize": 789680,
+      "storagePath": "/app/applet/data/audio_cache/4a3e2fa07b6f385a7bfddef334c62a9ef0f6e6bd616fbae7b149e42ade9c22b4.wav",
+      "createdAt": "2026-12-10T08:10:34.775Z"
+    }
+  ],
+  "wakeupSessions": [
+    {
+      "id": "b56013cf-9c67-40c4-b890-6dd635e4a9c3",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "30526dfb-8f9c-4625-9a3a-f7496fe5b278",
+      "scheduledFor": "2026-12-10T08:05:07.467Z",
+      "startedAt": "2026-12-10T08:05:07.467Z",
+      "completedAt": "2026-12-10T08:05:23.972Z",
+      "snoozeCount": 1,
+      "finalStatus": "emergency_dismissed"
+    },
+    {
+      "id": "412a68d3-c9bc-4bdf-b33e-4365b040e156",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "30526dfb-8f9c-4625-9a3a-f7496fe5b278",
+      "scheduledFor": "2026-12-10T08:06:10.999Z",
+      "startedAt": "2026-12-10T08:06:10.999Z",
+      "completedAt": "2026-12-10T08:06:24.550Z",
+      "snoozeCount": 1,
+      "finalStatus": "emergency_dismissed"
+    },
+    {
+      "id": "1f58f456-1dce-402a-8ac4-6ac4f93852e5",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "scheduledFor": "2026-12-10T08:07:00.142Z",
+      "startedAt": "2026-12-10T08:07:00.142Z",
+      "completedAt": null,
+      "snoozeCount": 1,
+      "finalStatus": "ringing"
+    },
+    {
+      "id": "97e0b7d1-5003-42d3-bf53-7fc308ce5ec3",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "scheduledFor": "2026-12-10T08:08:20.685Z",
+      "startedAt": "2026-12-10T08:08:20.685Z",
+      "completedAt": "2026-12-10T08:08:24.708Z",
+      "snoozeCount": 0,
+      "finalStatus": "emergency_dismissed"
+    },
+    {
+      "id": "30bf2322-3a81-4e87-ab49-c58157d8104a",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "scheduledFor": "2026-12-10T08:10:00.335Z",
+      "startedAt": "2026-12-10T08:10:00.335Z",
+      "completedAt": null,
+      "snoozeCount": 0,
+      "finalStatus": "ringing"
+    }
+  ],
+  "snoozeHistory": [
+    {
+      "id": "6f769a73-50be-43b6-9e7b-9da7bffceb0f",
+      "sessionId": "b56013cf-9c67-40c4-b890-6dd635e4a9c3",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "30526dfb-8f9c-4625-9a3a-f7496fe5b278",
+      "snoozeNumber": 1,
+      "auntieReactionText": "Dei Karthik, 8:05 AM aachuda, already one snooze—enna indha late-u? Ezhundhiri kanna, drink warm water and get out for your 30-minute brisk walk and stretch, don't break your 4-day streak! Filter coffee and your morning study block are waiting before 9:00 AM, seekiram ready aagu!",
+      "audioAssetId": "391c35d0-6521-4004-9800-08f712a3ba13",
+      "snoozedAt": "2026-12-10T08:05:40.039Z"
+    },
+    {
+      "id": "426574bb-253a-4837-bb75-6761a0f3f304",
+      "sessionId": "412a68d3-c9bc-4bdf-b33e-4365b040e156",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "30526dfb-8f9c-4625-9a3a-f7496fe5b278",
+      "snoozeNumber": 1,
+      "auntieReactionText": "One snooze-ku mela venam, Karthik, look at the time—8:06 AM! Indha sombal ellam podhum, drink warm water and step out the door for fresh air and a brisk walk. Your 45-minute focused study is waiting before 9:00 AM, so protect your streaks and kelambu!",
+      "audioAssetId": "1ea6938c-754b-4b31-bc33-e618a33069fa",
+      "snoozedAt": "2026-12-10T08:06:40.625Z"
+    },
+    {
+      "id": "69183121-1e08-438b-b219-317d8acdc37d",
+      "sessionId": "1f58f456-1dce-402a-8ac4-6ac4f93852e5",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "snoozeNumber": 1,
+      "auntieReactionText": "என்னப்பா கார்த்திக், ஒரு தடவை snooze பண்ணது போதாதா, இன்னும் போனைப் பார்த்துட்டு படுத்துட்டு இருக்க? மணி 8:07 ஆச்சு, சட்டுனு எந்திரிச்சு வெதுவெதுப்பான தண்ணி குடிச்சுட்டு வெளியில பிரெஷ் காத்து வாங்கிட்டு வா. 9 மணிக்குள்ள உன் 4 நாள் walk streak, அப்புறம் 45 நிமிஷம் study எல்லாத்தையும் முடிச்சுட்டு நல்லா சாப்பிடணும், போனை வச்சுட்டு கிளம்பு ராஜா!",
+      "audioAssetId": "d654a658-dda8-4369-8397-8c961c7fb33b",
+      "snoozedAt": "2026-12-10T08:08:08.664Z"
+    }
+  ],
+  "wakeupChallenges": [
+    {
+      "id": "chl-speak",
+      "challengeType": "speak_phrase",
+      "title": "Speak Wake-Up Phrase",
+      "description": "Read Auntie’s morning affirmation aloud into your microphone.",
+      "accessibilityFallback": "Type the exact phrase if you cannot speak aloud right now."
+    },
+    {
+      "id": "chl-photo",
+      "challengeType": "photo_object",
+      "title": "Photo Verification",
+      "description": "Snap a live photo of your coffee mug, toothbrush, or sunlit window.",
+      "accessibilityFallback": "Upload an image file directly from your device."
+    },
+    {
+      "id": "chl-qr",
+      "challengeType": "qr_scan",
+      "title": "Bathroom / Kitchen QR Scan",
+      "description": "Walk away from bed and scan your printed wake-up QR token.",
+      "accessibilityFallback": "Enter the 6-character code printed beneath your QR sheet."
+    },
+    {
+      "id": "chl-movement",
+      "challengeType": "movement",
+      "title": "Morning Movement Steps",
+      "description": "Complete 15 brisk steps or steady rhythmic taps to prove you are upright.",
+      "accessibilityFallback": "Tap the cadence pad 15 times at steady pace."
+    }
+  ],
+  "challengeResults": [
+    {
+      "id": "b17893e4-7ba1-4e0a-ade3-dc082bb5571b",
+      "sessionId": "b56013cf-9c67-40c4-b890-6dd635e4a9c3",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "challengeType": "movement",
+      "targetSpec": "15 brisk steps",
+      "passed": false,
+      "attempts": 1,
+      "verificationSummary": "Dismissed via emergency safe override.",
+      "completedAt": "2026-12-10T08:05:23.972Z"
+    },
+    {
+      "id": "c5a7744b-7f14-4351-911c-f3d96b8c41a7",
+      "sessionId": "412a68d3-c9bc-4bdf-b33e-4365b040e156",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "challengeType": "movement",
+      "targetSpec": "15 brisk steps",
+      "passed": false,
+      "attempts": 1,
+      "verificationSummary": "Dismissed via emergency safe override.",
+      "completedAt": "2026-12-10T08:06:24.550Z"
+    },
+    {
+      "id": "a12acf48-f701-414f-b9e8-1de12297858d",
+      "sessionId": "97e0b7d1-5003-42d3-bf53-7fc308ce5ec3",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "challengeType": "photo_object",
+      "targetSpec": "Water bottle or lunch plate",
+      "passed": false,
+      "attempts": 1,
+      "verificationSummary": "Dismissed via emergency safe override.",
+      "completedAt": "2026-12-10T08:08:24.708Z"
+    }
+  ],
+  "accountabilityContacts": [],
+  "notificationHistory": [],
+  "subscriptions": [
+    {
+      "id": "9d563096-d035-4ae9-87c4-e89a0b9a14b7",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "planTier": "standard",
+      "status": "active",
+      "renewsAt": null
+    }
+  ],
+  "adminPasscodeHash": null
+}

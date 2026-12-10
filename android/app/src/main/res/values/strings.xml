@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Smart Alarm</string>
+    <string name="title_activity_main">Smart Alarm</string>
+    <string name="package_name">app.smartalarm.routine</string>
+    <string name="custom_url_scheme">app.smartalarm.routine</string>
+</resources>

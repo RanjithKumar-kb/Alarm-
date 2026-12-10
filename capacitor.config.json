@@ -1,0 +1,11 @@
+{
+  "appId": "app.smartalarm.routine",
+  "appName": "Smart Alarm",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

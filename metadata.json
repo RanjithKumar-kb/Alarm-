@@ -1,0 +1,6 @@
+{
+  "name": "Smart Alarm",
+  "description": "AI-powered smart alarm with a consistent Indian Auntie voice, multilingual personalized wake-up dialogues, offline audio caching, and wake-up challenges.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
