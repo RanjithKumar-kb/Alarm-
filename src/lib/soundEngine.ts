@@ -21,27 +21,51 @@ export function getSharedAudioContext(): AudioContext | null {
   return sharedAudioCtx;
 }
 
+let audioUnlocked = false;
+let unlockPromise: Promise<boolean> | null = null;
+
 /**
- * Call synchronously inside user interactions (button clicks, pointerdown, keydown)
+ * Call inside user interactions (button clicks, pointerdown, keydown)
  * so scheduled background alarms can play audio when actual phone time arrives.
+ * Never blocks indefinitely if the browser defers AudioContext.resume() on mobile.
  */
 export async function unlockAudioEngine(): Promise<boolean> {
-  try {
-    const ctx = getSharedAudioContext();
-    if (!ctx) return false;
-    if (ctx.state === 'suspended') {
-      await ctx.resume();
-    }
-    // 1-sample silent tick unlocks Web Audio on iOS Safari & Chrome autoplay policies
-    const buffer = ctx.createBuffer(1, 1, 22050);
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
-    source.start(0);
-    return ctx.state === 'running';
-  } catch {
-    return false;
+  if (audioUnlocked && sharedAudioCtx && sharedAudioCtx.state === 'running') {
+    return true;
   }
+  if (unlockPromise) {
+    return unlockPromise;
+  }
+
+  unlockPromise = (async () => {
+    try {
+      const ctx = getSharedAudioContext();
+      if (!ctx) return false;
+      if (ctx.state === 'suspended') {
+        await Promise.race([
+          ctx.resume().catch(() => {}),
+          new Promise<void>((resolve) => setTimeout(resolve, 120)),
+        ]);
+      }
+      if (ctx.state === 'running') {
+        // 1-sample silent tick unlocks Web Audio on iOS Safari & Chrome autoplay policies
+        const buffer = ctx.createBuffer(1, 1, 22050);
+        const source = ctx.createBufferSource();
+        source.buffer = buffer;
+        source.connect(ctx.destination);
+        source.start(0);
+        audioUnlocked = true;
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      unlockPromise = null;
+    }
+  })();
+
+  return unlockPromise;
 }
 
 /**
@@ -96,7 +120,10 @@ export async function playWavViaWebAudio(
     throw new Error('Web Audio API is unavailable in this browser.');
   }
   if (ctx.state === 'suspended') {
-    await ctx.resume();
+    await Promise.race([
+      ctx.resume().catch(() => {}),
+      new Promise<void>((resolve) => setTimeout(resolve, 140)),
+    ]);
   }
   if (ctx.state !== 'running') {
     throw new Error('AudioContext is suspended awaiting user interaction.');
@@ -122,4 +149,89 @@ export async function playWavViaWebAudio(
       }
     },
   };
+}
+
+/**
+ * On-device SpeechSynthesis fallback (Android WebView native bridge or Web Speech API)
+ * when running standalone/offline on a phone without cached server WAV files.
+ */
+export function speakOfflineDialogue(
+  text: string,
+  language: 'tamil' | 'english' | 'tanglish' | 'hindi'
+): { supported: boolean; stop: () => void } {
+  if (typeof window === 'undefined') {
+    return { supported: false, stop: () => {} };
+  }
+
+  const langTag =
+    language === 'tamil'
+      ? 'ta-IN'
+      : language === 'hindi'
+        ? 'hi-IN'
+        : 'en-IN';
+
+  const androidBridge = (
+    window as unknown as {
+      AndroidNativeTts?: {
+        speak?: (msg: string, lang: string) => void;
+        stop?: () => void;
+      };
+    }
+  ).AndroidNativeTts;
+
+  if (androidBridge?.speak) {
+    try {
+      androidBridge.speak(text, langTag);
+      return {
+        supported: true,
+        stop: () => {
+          try {
+            androidBridge.stop?.();
+          } catch {
+            // Ignore stop error
+          }
+        },
+      };
+    } catch {
+      // Fall through to Web Speech API
+    }
+  }
+
+  if (
+    !('speechSynthesis' in window) ||
+    typeof SpeechSynthesisUtterance === 'undefined'
+  ) {
+    return { supported: false, stop: () => {} };
+  }
+
+  try {
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = langTag;
+    utterance.rate = 0.96;
+    utterance.pitch = 1.0;
+
+    const voices = window.speechSynthesis.getVoices();
+    const preferred =
+      voices.find((v) => v.lang.toLowerCase() === langTag.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(langTag.slice(0, 2))) ||
+      voices.find((v) => v.lang.toLowerCase().includes('in'));
+    if (preferred) {
+      utterance.voice = preferred;
+    }
+
+    window.speechSynthesis.speak(utterance);
+    return {
+      supported: true,
+      stop: () => {
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore cancel error
+        }
+      },
+    };
+  } catch {
+    return { supported: false, stop: () => {} };
+  }
 }

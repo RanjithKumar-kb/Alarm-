@@ -13,14 +13,21 @@ import {
   api,
   fetchAndCacheAudioBlobUrl,
   getAuthToken,
+  isApiUnreachableError,
   setAuthToken,
 } from './lib/api';
 import {
+  buildLocalAuntieCue,
   clearQueuedOfflineActions,
+  createLocalStarterAlarms,
+  getBundledAuntieAudioUrl,
   loadOfflineWorkspace,
   queueOfflineCheckIn,
   saveOfflineWorkspace,
   updateOfflineAlarms,
+  updateOfflineContacts,
+  updateOfflineGoals,
+  updateOfflineProfileAndPrefs,
 } from './lib/offlineWorkspace';
 import { unlockAudioEngine } from './lib/soundEngine';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAInstallUI';
@@ -81,15 +88,19 @@ export default function App() {
     document.documentElement.classList.toggle('dark', darkMode);
   }, [darkMode]);
 
-  // Unlock shared Web Audio context on user gestures so scheduled alarms sound immediately
+  // Unlock shared Web Audio context on mobile & desktop user gestures so alarms sound immediately
   useEffect(() => {
     const unlock = () => {
       void unlockAudioEngine();
     };
+    window.addEventListener('touchstart', unlock, { passive: true });
     window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('click', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
     return () => {
+      window.removeEventListener('touchstart', unlock);
       window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('click', unlock);
       window.removeEventListener('keydown', unlock);
     };
   }, []);
@@ -148,6 +159,9 @@ export default function App() {
   const resumeOfflineWorkspace = useCallback(() => {
     const saved = loadOfflineWorkspace();
     if (!saved) return false;
+    setEditorOpen(false);
+    setRingingState(null);
+    setActiveTab('alarms');
     setUser(saved.user);
     setPreferences(saved.preferences);
     setAlarms(saved.alarms);
@@ -220,9 +234,20 @@ export default function App() {
   }, [user, alarms]);
 
   const handleAuthenticated = async (loggedInUser: UserProfile) => {
-    await unlockAudioEngine();
+    void unlockAudioEngine();
+    setEditorOpen(false);
+    setRingingState(null);
+    setActiveTab('alarms');
     setUser(loggedInUser);
-    await loadWorkspace();
+    try {
+      await loadWorkspace();
+    } catch (err) {
+      setToastError(
+        err instanceof Error
+          ? err.message
+          : 'Loaded your account, but could not refresh routine data.'
+      );
+    }
   };
 
   const triggerAlarm = useCallback(
@@ -301,6 +326,9 @@ export default function App() {
     return () => clearInterval(interval);
   }, [user, alarms, ringingState, pendingSnooze, triggerAlarm]);
 
+  const isLocalSession = () =>
+    !getAuthToken() || (typeof navigator !== 'undefined' && !navigator.onLine);
+
   const handleSaveAlarm = async (
     payload: Omit<
       AlarmItem,
@@ -313,12 +341,73 @@ export default function App() {
     >,
     existingId?: string
   ) => {
-    if (existingId) {
-      await api.updateAlarm(existingId, payload);
-    } else {
-      await api.createAlarm(payload);
+    const saveLocally = () => {
+      const now = new Date().toISOString();
+      const cue = buildLocalAuntieCue({
+        userName: user?.fullName || 'kanna',
+        label: payload.label,
+        timeHhmm: payload.timeHhmm,
+        language: payload.language,
+        personalityMode: payload.personalityMode,
+        routineCategory: payload.routineCategory,
+      });
+      const bundledAudio = getBundledAuntieAudioUrl({
+        routineCategory: payload.routineCategory,
+        language: payload.language,
+      });
+      if (existingId) {
+        const applyUpdate = (list: AlarmItem[]) =>
+          list.map((a) =>
+            a.id === existingId
+              ? {
+                  ...a,
+                  ...payload,
+                  cachedDialogueText: cue,
+                  cachedAudioUrl: a.cachedAudioUrl || bundledAudio,
+                  cachedAudioAssetId: a.cachedAudioAssetId || 'bundled-auntie',
+                  updatedAt: now,
+                }
+              : a
+          );
+        setAlarms(applyUpdate);
+        updateOfflineAlarms(applyUpdate);
+      } else {
+        const created: AlarmItem = {
+          id: `local-alarm-${Date.now()}`,
+          userId: user?.id || 'local-user',
+          ...payload,
+          cachedDialogueId: null,
+          cachedAudioAssetId: 'bundled-auntie',
+          cachedDialogueText: cue,
+          cachedAudioUrl: bundledAudio,
+          createdAt: now,
+          updatedAt: now,
+        };
+        const applyInsert = (list: AlarmItem[]) => [...list, created];
+        setAlarms(applyInsert);
+        updateOfflineAlarms(applyInsert);
+      }
+    };
+
+    if (isLocalSession()) {
+      saveLocally();
+      return;
     }
-    await loadWorkspace();
+
+    try {
+      if (existingId) {
+        await api.updateAlarm(existingId, payload);
+      } else {
+        await api.createAlarm(payload);
+      }
+      await loadWorkspace();
+    } catch (err) {
+      if (isApiUnreachableError(err)) {
+        saveLocally();
+        return;
+      }
+      throw err;
+    }
   };
 
   const handleToggleAlarm = async (alarm: AlarmItem) => {
@@ -333,10 +422,11 @@ export default function App() {
         a.id === alarm.id ? { ...a, isEnabled: nextEnabled } : a
       )
     );
-    if (!navigator.onLine || !getAuthToken()) return;
+    if (isLocalSession()) return;
     try {
       await api.updateAlarm(alarm.id, { isEnabled: nextEnabled });
     } catch (err) {
+      if (isApiUnreachableError(err)) return;
       setToastError(
         err instanceof Error ? err.message : 'Unable to update routine block.'
       );
@@ -344,10 +434,21 @@ export default function App() {
   };
 
   const handleDeleteAlarm = async (id: string) => {
+    if (isLocalSession()) {
+      setAlarms((prev) => prev.filter((a) => a.id !== id));
+      updateOfflineAlarms((prev) => prev.filter((a) => a.id !== id));
+      return;
+    }
     try {
       await api.deleteAlarm(id);
       setAlarms((prev) => prev.filter((a) => a.id !== id));
+      updateOfflineAlarms((prev) => prev.filter((a) => a.id !== id));
     } catch (err) {
+      if (isApiUnreachableError(err)) {
+        setAlarms((prev) => prev.filter((a) => a.id !== id));
+        updateOfflineAlarms((prev) => prev.filter((a) => a.id !== id));
+        return;
+      }
       setToastError(
         err instanceof Error ? err.message : 'Unable to delete routine block.'
       );
@@ -356,6 +457,45 @@ export default function App() {
 
   const handlePrepareAudio = async (alarm: AlarmItem) => {
     void unlockAudioEngine();
+    if (isLocalSession()) {
+      const cue = buildLocalAuntieCue({
+        userName: user?.fullName || 'kanna',
+        label: alarm.label,
+        timeHhmm: alarm.timeHhmm,
+        language: alarm.language,
+        personalityMode: alarm.personalityMode,
+        routineCategory: alarm.routineCategory,
+      });
+      const bundledAudio = getBundledAuntieAudioUrl({
+        routineCategory: alarm.routineCategory,
+        language: alarm.language,
+      });
+      setAlarms((prev) =>
+        prev.map((a) =>
+          a.id === alarm.id
+            ? {
+                ...a,
+                cachedDialogueText: cue,
+                cachedAudioUrl: a.cachedAudioUrl || bundledAudio,
+                cachedAudioAssetId: a.cachedAudioAssetId || 'bundled-auntie',
+              }
+            : a
+        )
+      );
+      updateOfflineAlarms((prev) =>
+        prev.map((a) =>
+          a.id === alarm.id
+            ? {
+                ...a,
+                cachedDialogueText: cue,
+                cachedAudioUrl: a.cachedAudioUrl || bundledAudio,
+                cachedAudioAssetId: a.cachedAudioAssetId || 'bundled-auntie',
+              }
+            : a
+        )
+      );
+      return;
+    }
     setPreparingId(alarm.id);
     setToastError('');
     try {
@@ -376,8 +516,8 @@ export default function App() {
   };
 
   const handleCacheAllOffline = async (): Promise<number> => {
-    if (!navigator.onLine || !getAuthToken()) {
-      throw new Error('Connect to the internet once to download all routine audio clips.');
+    if (isLocalSession()) {
+      throw new Error('Connect to the live server once to download Auntie WAV voice clips.');
     }
     let cachedCount = 0;
     for (const alarm of alarms) {
@@ -407,7 +547,7 @@ export default function App() {
       )
     );
 
-    if (!navigator.onLine || !getAuthToken()) {
+    if (isLocalSession()) {
       queueOfflineCheckIn(alarm.id, dateKey);
       return;
     }
@@ -427,6 +567,36 @@ export default function App() {
   };
 
   const handleLoadStarterRoutine = async () => {
+    const applyLocalStarter = () => {
+      const starter = createLocalStarterAlarms(
+        user?.id || 'local-user',
+        user?.fullName || 'kanna',
+        preferences?.preferredLanguage || 'tanglish',
+        preferences?.defaultPersonalityMode || 'caring'
+      );
+      let added = 0;
+      const merge = (prev: AlarmItem[]) => {
+        const existingKeys = new Set(prev.map((a) => `${a.timeHhmm}-${a.label}`));
+        const toAdd = starter.filter(
+          (s) => !existingKeys.has(`${s.timeHhmm}-${s.label}`)
+        );
+        added = toAdd.length;
+        return [...prev, ...toAdd];
+      };
+      setAlarms(merge);
+      updateOfflineAlarms(merge);
+      if (added === 0) {
+        setToastError(
+          'All full-day routine time slots are already in your schedule.'
+        );
+      }
+    };
+
+    if (isLocalSession()) {
+      applyLocalStarter();
+      return;
+    }
+
     try {
       const res = await api.applyStarterRoutine();
       if (res.addedCount === 0) {
@@ -437,6 +607,10 @@ export default function App() {
         await loadWorkspace();
       }
     } catch (err) {
+      if (isApiUnreachableError(err)) {
+        applyLocalStarter();
+        return;
+      }
       setToastError(
         err instanceof Error ? err.message : 'Unable to load preset routine.'
       );
@@ -477,15 +651,15 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#F6F7F9] dark:bg-[#0B101B] text-slate-900 dark:text-slate-100 pb-20 md:pb-10">
+    <div className="min-h-[100dvh] overflow-x-clip bg-[#F6F7F9] dark:bg-[#0B101B] text-slate-900 dark:text-slate-100 pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-10">
       {/* Three-Zone Desktop & Mobile Top Header */}
       <header className="sticky top-0 z-30 h-14 bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
+        <div className="max-w-6xl mx-auto h-full px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-6">
           {/* Zone 1: Single-element wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('alarms')}
-            className="font-display text-lg font-semibold tracking-tight whitespace-nowrap shrink-0 text-left"
+            className="font-display text-base sm:text-lg font-semibold tracking-tight whitespace-nowrap shrink-0 text-left"
           >
             Smart Alarm
           </button>
@@ -515,13 +689,13 @@ export default function App() {
           </nav>
 
           {/* Zone 3: Primary action + optional install prompt */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <PWAInstallButton />
             <button
               type="button"
               aria-label="Toggle night theme"
               onClick={onToggleDarkModeForHeader()}
-              className="md:hidden min-w-[44px] min-h-[44px] rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300"
+              className="md:hidden min-w-[40px] min-h-[40px] rounded-xl flex items-center justify-center text-slate-600 dark:text-slate-300"
             >
               {darkMode ? (
                 <Sun className="w-5 h-5" />
@@ -535,9 +709,9 @@ export default function App() {
                 setEditingAlarm(null);
                 setEditorOpen(true);
               }}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] text-white text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              className="min-h-[40px] px-3 sm:px-4 py-2 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] text-white text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="w-4 h-4 shrink-0" />
               <span>New Alarm</span>
             </button>
           </div>
@@ -594,31 +768,152 @@ export default function App() {
             contacts={contacts}
             recentDialogues={analytics?.dialogues || []}
             onCreateGoal={async (payload) => {
-              await api.createGoal(payload);
-              await loadWorkspace();
+              const createLocally = () => {
+                const goal: UserGoal = {
+                  id: `local-goal-${Date.now()}`,
+                  userId: user.id,
+                  ...payload,
+                  isActive: true,
+                  streakDays: 0,
+                  createdAt: new Date().toISOString(),
+                };
+                setGoals((prev) => [...prev, goal]);
+                updateOfflineGoals((prev) => [...prev, goal]);
+              };
+              if (isLocalSession()) {
+                createLocally();
+                return;
+              }
+              try {
+                await api.createGoal(payload);
+                await loadWorkspace();
+              } catch (err) {
+                if (isApiUnreachableError(err)) {
+                  createLocally();
+                  return;
+                }
+                throw err;
+              }
             }}
             onToggleGoal={async (goal) => {
-              await api.toggleGoal(goal.id, !goal.isActive);
-              await loadWorkspace();
+              const toggleLocally = () => {
+                setGoals((prev) =>
+                  prev.map((g) =>
+                    g.id === goal.id ? { ...g, isActive: !g.isActive } : g
+                  )
+                );
+                updateOfflineGoals((prev) =>
+                  prev.map((g) =>
+                    g.id === goal.id ? { ...g, isActive: !g.isActive } : g
+                  )
+                );
+              };
+              if (isLocalSession()) {
+                toggleLocally();
+                return;
+              }
+              try {
+                await api.toggleGoal(goal.id, !goal.isActive);
+                await loadWorkspace();
+              } catch (err) {
+                if (isApiUnreachableError(err)) {
+                  toggleLocally();
+                  return;
+                }
+                throw err;
+              }
             }}
             onDeleteGoal={async (id) => {
-              await api.deleteGoal(id);
-              await loadWorkspace();
+              const deleteLocally = () => {
+                setGoals((prev) => prev.filter((g) => g.id !== id));
+                updateOfflineGoals((prev) => prev.filter((g) => g.id !== id));
+              };
+              if (isLocalSession()) {
+                deleteLocally();
+                return;
+              }
+              try {
+                await api.deleteGoal(id);
+                await loadWorkspace();
+              } catch (err) {
+                if (isApiUnreachableError(err)) {
+                  deleteLocally();
+                  return;
+                }
+                throw err;
+              }
             }}
             onSaveRoutine={async (routine, wakeTargetTime) => {
-              await api.updateProfile({
-                dailyRoutineSummary: routine,
-                wakeTargetTime,
-              });
-              await loadWorkspace();
+              const saveRoutineLocally = () => {
+                const updated = updateOfflineProfileAndPrefs({
+                  dailyRoutineSummary: routine,
+                  wakeTargetTime,
+                });
+                if (updated?.preferences) setPreferences(updated.preferences);
+              };
+              if (isLocalSession()) {
+                saveRoutineLocally();
+                return;
+              }
+              try {
+                await api.updateProfile({
+                  dailyRoutineSummary: routine,
+                  wakeTargetTime,
+                });
+                await loadWorkspace();
+              } catch (err) {
+                if (isApiUnreachableError(err)) {
+                  saveRoutineLocally();
+                  return;
+                }
+                throw err;
+              }
             }}
             onCreateContact={async (payload) => {
-              await api.createContact(payload);
-              await loadWorkspace();
+              const createContactLocally = () => {
+                const contact: AccountabilityContact = {
+                  id: `local-contact-${Date.now()}`,
+                  userId: user.id,
+                  ...payload,
+                  isEnabled: true,
+                };
+                setContacts((prev) => [...prev, contact]);
+                updateOfflineContacts((prev) => [...prev, contact]);
+              };
+              if (isLocalSession()) {
+                createContactLocally();
+                return;
+              }
+              try {
+                await api.createContact(payload);
+                await loadWorkspace();
+              } catch (err) {
+                if (isApiUnreachableError(err)) {
+                  createContactLocally();
+                  return;
+                }
+                throw err;
+              }
             }}
             onDeleteContact={async (id) => {
-              await api.deleteContact(id);
-              await loadWorkspace();
+              const deleteContactLocally = () => {
+                setContacts((prev) => prev.filter((c) => c.id !== id));
+                updateOfflineContacts((prev) => prev.filter((c) => c.id !== id));
+              };
+              if (isLocalSession()) {
+                deleteContactLocally();
+                return;
+              }
+              try {
+                await api.deleteContact(id);
+                await loadWorkspace();
+              } catch (err) {
+                if (isApiUnreachableError(err)) {
+                  deleteContactLocally();
+                  return;
+                }
+                throw err;
+              }
             }}
           />
         )}
@@ -635,11 +930,31 @@ export default function App() {
             darkMode={darkMode}
             onToggleDarkMode={() => setDarkMode((d) => !d)}
             onUpdatePreferences={async (patch) => {
-              await api.updateProfile(patch);
-              await loadWorkspace();
+              const updateLocally = () => {
+                const updated = updateOfflineProfileAndPrefs(patch);
+                if (updated?.preferences) setPreferences(updated.preferences);
+              };
+              if (isLocalSession()) {
+                updateLocally();
+                return;
+              }
+              try {
+                await api.updateProfile(patch);
+                await loadWorkspace();
+              } catch (err) {
+                if (isApiUnreachableError(err)) {
+                  updateLocally();
+                  return;
+                }
+                throw err;
+              }
             }}
             onSignOut={handleSignOut}
-            onCacheCleared={loadWorkspace}
+            onCacheCleared={async () => {
+              if (!isLocalSession()) {
+                await loadWorkspace().catch(() => {});
+              }
+            }}
             onCacheAllOffline={handleCacheAllOffline}
           />
         )}
@@ -647,10 +962,10 @@ export default function App() {
 
       <OfflineIndicator />
 
-      {/* Mobile Bottom Thumb-Zone Navigation Bar (<= 64px height) */}
+      {/* Mobile Bottom Thumb-Zone Navigation Bar (<= 64px height + safe area) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 min-h-16 pb-[env(safe-area-inset-bottom)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 grid grid-cols-5 items-center"
       >
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;

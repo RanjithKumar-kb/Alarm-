@@ -112,7 +112,7 @@
       "id": "6d582b7a-72de-4bee-baee-f7c48995c91c",
       "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
       "label": "Lunch & Hydration Check-In",
-      "timeHhmm": "13:40",
+      "timeHhmm": "16:41",
       "daysOfWeek": [
         0,
         1,
@@ -133,10 +133,10 @@
       "routineCategory": "meals_water",
       "durationMinutes": 45,
       "completedDates": [],
-      "cachedDialogueId": null,
-      "cachedAudioAssetId": null,
+      "cachedDialogueId": "f124c1ea-475d-485f-8c5c-558e2b71a697",
+      "cachedAudioAssetId": "f5b647ed-618f-43d3-96af-d1e56d2b0378",
       "createdAt": "2026-12-10T08:04:31.907Z",
-      "updatedAt": "2026-12-10T08:09:28.932Z"
+      "updatedAt": "2026-12-10T11:11:36.427Z"
     },
     {
       "id": "30526dfb-8f9c-4625-9a3a-f7496fe5b278",
@@ -386,6 +386,43 @@
       "reasoningModel": "gemini-3.5-flash-lite",
       "dialogueHash": "68f6191ebd70b2269dc3b316b1a3925b015781b77fb6b4d4a2332c0a9f8c0edc",
       "createdAt": "2026-12-10T08:10:28.914Z"
+    },
+    {
+      "id": "f124c1ea-475d-485f-8c5c-558e2b71a697",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "language": "tamil",
+      "personalityMode": "strict",
+      "snoozeCount": 0,
+      "dialogueText": "கார்த்திக், மணி மதியம் 1:40 ஆச்சு! அந்த லேப்டாப்பை மூடி வச்சுட்டு, முதல்ல ஒரு பெரிய டம்ளர் தண்ணி குடிப்பா. நேரத்துக்கு நல்ல nutritious-ஆ சாப்பாடு சாப்பிட்டா தான் உடம்புல தெம்பு இருக்கும், உடனே போய் சாப்பிடு ராஜா!",
+      "spokenScript": "Karthik, mani madhiyam 1:40 aachu! Andha laptop-ai moodi vachu-ttu, mudhalil oru periya damlar thanni kudippa. Nerathukku nalla nutritious-a saappadutaan udambula thempu irukkum, udanaye poi saappadu raja!",
+      "emotionalCues": [
+        "firm",
+        "caring",
+        "direct"
+      ],
+      "referencedGoal": "Lunch & Hydration Check-In",
+      "reasoningModel": "gemini-3.5-flash-lite",
+      "dialogueHash": "244241a41201d0d40e3161a0f2c30cd8378b3d6632ed64353cddb2a73caa2391",
+      "createdAt": "2026-12-10T11:11:22.816Z"
+    },
+    {
+      "id": "3c7a3a4a-d47a-49ce-9dc5-b53b580630bc",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": null,
+      "language": "tanglish",
+      "personalityMode": "caring",
+      "snoozeCount": 0,
+      "dialogueText": "Karthik kanna, 11:13 am aayiduchu! Morning Walk time — phone-ah paathuttu udane start pannu, filter coffee waits for no one!",
+      "spokenScript": "Karthik kanna, 11:13 am aayiduchu! Morning Walk time — phone-ah paathuttu udane start pannu, filter coffee waits for no one!",
+      "emotionalCues": [
+        "caring",
+        "consistent-auntie"
+      ],
+      "referencedGoal": "Morning Walk",
+      "reasoningModel": "local-auntie-fallback",
+      "dialogueHash": "a712540a8f5debb5246141128f7626633fcae7cd4a82f3b99104d38372d3069f",
+      "createdAt": "2026-12-10T11:13:39.458Z"
     }
   ],
   "audioAssets": [
@@ -545,6 +582,16 @@
       "completedAt": null,
       "snoozeCount": 0,
       "finalStatus": "ringing"
+    },
+    {
+      "id": "82cd5184-ccc1-4bc7-949e-d43f15df2e36",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "alarmId": "6d582b7a-72de-4bee-baee-f7c48995c91c",
+      "scheduledFor": "2026-12-10T11:11:37.718Z",
+      "startedAt": "2026-12-10T11:11:37.718Z",
+      "completedAt": "2026-12-10T11:11:57.048Z",
+      "snoozeCount": 0,
+      "finalStatus": "emergency_dismissed"
     }
   ],
   "snoozeHistory": [
@@ -642,6 +689,17 @@
       "attempts": 1,
       "verificationSummary": "Dismissed via emergency safe override.",
       "completedAt": "2026-12-10T08:08:24.708Z"
+    },
+    {
+      "id": "b8872b59-5d85-407d-ac73-b12fbdda3189",
+      "sessionId": "82cd5184-ccc1-4bc7-949e-d43f15df2e36",
+      "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "challengeType": "photo_object",
+      "targetSpec": "Water bottle or lunch plate",
+      "passed": false,
+      "attempts": 1,
+      "verificationSummary": "Dismissed via emergency safe override.",
+      "completedAt": "2026-12-10T11:11:57.048Z"
     }
   ],
   "accountabilityContacts": [],

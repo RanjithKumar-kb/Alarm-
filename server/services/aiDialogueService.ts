@@ -104,13 +104,54 @@ async function withExponentialBackoff<T>(fn: () => Promise<T>, maxAttempts = 2):
   throw lastError;
 }
 
+function buildFallbackAuntieDialogue(
+  input: GenerateDialogueInput,
+  userName: string
+): {
+  dialogueText: string;
+  spokenScript: string;
+  emotionalCues: string[];
+  referencedGoal: string;
+  wakeUpMotivationTip: string;
+} {
+  const name = userName || 'kanna';
+  const label = input.alarmLabel || 'Daily Routine';
+  const time =
+    input.currentTimeLabel ||
+    new Date().toLocaleTimeString('en-IN', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  const snoozePrefix =
+    input.snoozeCount >= 2
+      ? `Already ${input.snoozeCount} snoozes! `
+      : input.snoozeCount === 1
+        ? 'One snooze done already! '
+        : '';
+
+  let text = '';
+  if (input.language === 'tamil') {
+    text = `${snoozePrefix}${name} கண்ணா, மணி ${time} ஆச்சு! ${label} நேரம் வந்தாச்சு, சீக்கிரம் எழுந்து வெதுவெதுப்பான தண்ணி குடிச்சுட்டு வேலையை ஆரம்பி.`;
+  } else if (input.language === 'hindi') {
+    text = `${snoozePrefix}${name} beta, ${time} baj gaye hain! ${label} ka time ho gaya hai, chalo utho aur paani peekar shuru karo.`;
+  } else if (input.language === 'english') {
+    text = `${snoozePrefix}${name}, it is ${time} right now! Time for ${label} — get moving, drink water, and keep your morning promise.`;
+  } else {
+    text = `${snoozePrefix}${name} kanna, ${time} aayiduchu! ${label} time — phone-ah paathuttu udane start pannu, filter coffee waits for no one!`;
+  }
+
+  return {
+    dialogueText: text,
+    spokenScript: text,
+    emotionalCues: [input.personalityMode, 'consistent-auntie'],
+    referencedGoal: input.customContext || label,
+    wakeUpMotivationTip: 'Drink a glass of warm water and start immediately.',
+  };
+}
+
 export async function generateAuntieDialogue(
   input: GenerateDialogueInput
 ): Promise<GeneratedDialogueRecord> {
-  if (!process.env.GEMINI_API_KEY) {
-    throw new Error('GEMINI_API_KEY is not configured on the server.');
-  }
-
   const state = dbStore.getState();
   const user = state.users.find((u) => u.id === input.userId);
   if (!user) {
@@ -177,61 +218,74 @@ Important rules:
     avoidRepeatingRecentLines: prefs?.consentAiMemory ? recentDialogues : [],
   };
 
-  const response = await withExponentialBackoff(() =>
-    ai.models.generateContent({
-      model: REASONING_MODEL,
-      contents: `Generate a fresh, personalized Auntie wake-up dialogue using this user context:\n${JSON.stringify(
-        promptPayload,
-        null,
-        2
-      )}`,
-      config: {
-        systemInstruction,
-        responseMimeType: 'application/json',
-        responseSchema: {
-          type: Type.OBJECT,
-          properties: {
-            dialogueText: {
-              type: Type.STRING,
-              description: 'Displayable wake-up dialogue in the requested language and mode.',
-            },
-            spokenScript: {
-              type: Type.STRING,
-              description: 'Clean TTS-ready script with natural punctuation pauses, zero emojis or markdown.',
-            },
-            emotionalCues: {
-              type: Type.ARRAY,
-              items: { type: Type.STRING },
-              description: '1 to 3 concise emotional delivery descriptors (e.g. warm, firm, teasing).',
-            },
-            referencedGoal: {
-              type: Type.STRING,
-              description: 'The personal goal or routine woven into this message, or empty string.',
-            },
-            wakeUpMotivationTip: {
-              type: Type.STRING,
-              description: 'One short actionable immediate step (e.g. Drink a glass of warm water).',
+  let validated: z.infer<typeof DialogueResponseSchema>;
+  let modelUsed = REASONING_MODEL;
+
+  if (!process.env.GEMINI_API_KEY) {
+    validated = buildFallbackAuntieDialogue(input, user.fullName);
+    modelUsed = 'local-auntie-fallback';
+  } else {
+    try {
+      const response = await withExponentialBackoff(() =>
+        ai.models.generateContent({
+          model: REASONING_MODEL,
+          contents: `Generate a fresh, personalized Auntie wake-up dialogue using this user context:\n${JSON.stringify(
+            promptPayload,
+            null,
+            2
+          )}`,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                dialogueText: {
+                  type: Type.STRING,
+                  description: 'Displayable wake-up dialogue in the requested language and mode.',
+                },
+                spokenScript: {
+                  type: Type.STRING,
+                  description: 'Clean TTS-ready script with natural punctuation pauses, zero emojis or markdown.',
+                },
+                emotionalCues: {
+                  type: Type.ARRAY,
+                  items: { type: Type.STRING },
+                  description: '1 to 3 concise emotional delivery descriptors (e.g. warm, firm, teasing).',
+                },
+                referencedGoal: {
+                  type: Type.STRING,
+                  description: 'The personal goal or routine woven into this message, or empty string.',
+                },
+                wakeUpMotivationTip: {
+                  type: Type.STRING,
+                  description: 'One short actionable immediate step (e.g. Drink a glass of warm water).',
+                },
+              },
+              required: [
+                'dialogueText',
+                'spokenScript',
+                'emotionalCues',
+                'referencedGoal',
+                'wakeUpMotivationTip',
+              ],
             },
           },
-          required: [
-            'dialogueText',
-            'spokenScript',
-            'emotionalCues',
-            'referencedGoal',
-            'wakeUpMotivationTip',
-          ],
-        },
-      },
-    })
-  );
+        })
+      );
 
-  const rawText = (response.text ?? '').trim();
-  if (!rawText) {
-    throw new Error('Gemini returned an empty dialogue response.');
+      const rawText = (response.text ?? '').trim();
+      if (!rawText) {
+        throw new Error('Gemini returned an empty dialogue response.');
+      }
+
+      const parsedJson = JSON.parse(rawText);
+      validated = DialogueResponseSchema.parse(parsedJson);
+    } catch {
+      validated = buildFallbackAuntieDialogue(input, user.fullName);
+      modelUsed = 'local-auntie-fallback';
+    }
   }
-
-  const parsedJson = JSON.parse(rawText);
-  const validated = DialogueResponseSchema.parse(parsedJson);
 
   const dialogueHash = crypto
     .createHash('sha256')
@@ -249,13 +303,12 @@ Important rules:
     spokenScript: validated.spokenScript.trim(),
     emotionalCues: validated.emotionalCues,
     referencedGoal: validated.referencedGoal,
-    reasoningModel: REASONING_MODEL,
+    reasoningModel: modelUsed,
     dialogueHash,
     createdAt: new Date().toISOString(),
   };
 
   state.generatedDialogues.push(record);
-  // Keep memory lean (last 100 per user)
   if (state.generatedDialogues.length > 500) {
     state.generatedDialogues = state.generatedDialogues.slice(-500);
   }

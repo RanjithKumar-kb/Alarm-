@@ -7,7 +7,12 @@ import {
   Smartphone,
   Trash2,
 } from 'lucide-react';
-import { api, clearOfflineBrowserAudioCache } from '../lib/api';
+import {
+  api,
+  clearOfflineBrowserAudioCache,
+  getAuthToken,
+  isApiUnreachableError,
+} from '../lib/api';
 import { PWAInstallButton } from './PWAInstallUI';
 import type {
   AlarmItem,
@@ -47,9 +52,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const cachedBlocksCount = alarms.filter((a) => Boolean(a.cachedAudioUrl)).length;
 
   const handleClearCache = async () => {
-    const res = await api.clearServerAudioCache();
     await clearOfflineBrowserAudioCache();
-    setCacheMessage(`Cleared ${res.clearedCount} cached WAV files.`);
+    if (!navigator.onLine || !getAuthToken()) {
+      setCacheMessage('Cleared offline device audio cache.');
+      onCacheCleared();
+      return;
+    }
+    try {
+      const res = await api.clearServerAudioCache();
+      setCacheMessage(`Cleared ${res.clearedCount} cached WAV files.`);
+    } catch (err) {
+      if (isApiUnreachableError(err)) {
+        setCacheMessage('Cleared offline device audio cache.');
+      } else {
+        setCacheMessage('Cleared device cache; server cache untouched.');
+      }
+    }
     onCacheCleared();
   };
 

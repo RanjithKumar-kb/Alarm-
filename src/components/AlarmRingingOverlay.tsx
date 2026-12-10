@@ -7,10 +7,17 @@ import {
   ShieldAlert,
   Volume2,
 } from 'lucide-react';
-import { api, fetchAndCacheAudioBlobUrl } from '../lib/api';
+import {
+  api,
+  fetchAndCacheAudioBlobUrl,
+  getAuthToken,
+  isApiUnreachableError,
+} from '../lib/api';
+import { getBundledAuntieAudioUrl } from '../lib/offlineWorkspace';
 import {
   playMorningChime,
   playWavViaWebAudio,
+  speakOfflineDialogue,
   unlockAudioEngine,
   type WebAudioPlaybackHandle,
 } from '../lib/soundEngine';
@@ -56,6 +63,7 @@ export const AlarmRingingOverlay: React.FC<AlarmRingingOverlayProps> = ({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const chimeTimerRef = useRef<number | null>(null);
   const webAudioHandleRef = useRef<WebAudioPlaybackHandle | null>(null);
+  const speechStopRef = useRef<(() => void) | null>(null);
   const activeBlobRef = useRef<string | null>(null);
 
   const stopChimes = useCallback(() => {
@@ -75,6 +83,10 @@ export const AlarmRingingOverlay: React.FC<AlarmRingingOverlayProps> = ({
   const stopAllAudio = useCallback(() => {
     stopChimes();
     stopWebAudioFallback();
+    if (speechStopRef.current) {
+      speechStopRef.current();
+      speechStopRef.current = null;
+    }
     if (audioRef.current) {
       audioRef.current.pause();
     }
@@ -102,11 +114,29 @@ export const AlarmRingingOverlay: React.FC<AlarmRingingOverlayProps> = ({
       }
       stopWebAudioFallback();
 
-      // 1. Try standard HTMLAudioElement first
+      // For scheduled/timer alarms on mobile, try unlocked Web Audio PCM playback first
+      // because iOS/Android block newly mounted <audio>.play() outside direct taps.
+      if (!fromUserGesture) {
+        try {
+          const handle = await playWavViaWebAudio(targetUrl, true);
+          webAudioHandleRef.current = handle;
+          stopChimes();
+          setNeedsUserTap(false);
+          setIsVoicePlaying(true);
+          setAudioError('');
+          return;
+        } catch {
+          // Fall through to HTMLAudioElement
+        }
+      }
+
       if (audioRef.current) {
         try {
           audioRef.current.volume = 1;
           audioRef.current.muted = false;
+          if (audioRef.current.readyState === 0) {
+            audioRef.current.load();
+          }
           await audioRef.current.play();
           stopChimes();
           setNeedsUserTap(false);
@@ -118,7 +148,6 @@ export const AlarmRingingOverlay: React.FC<AlarmRingingOverlayProps> = ({
         }
       }
 
-      // 2. Fallback to decoded WAV playback via unlocked AudioContext
       try {
         const handle = await playWavViaWebAudio(targetUrl, true);
         webAudioHandleRef.current = handle;
@@ -149,6 +178,29 @@ export const AlarmRingingOverlay: React.FC<AlarmRingingOverlayProps> = ({
       setAudioError('');
       setNeedsUserTap(false);
 
+      const playBundledAuntieWav = async () => {
+        const bundledPath = getBundledAuntieAudioUrl({
+          routineCategory: alarm.routineCategory,
+          language: alarm.language,
+          snoozeCount: session.snoozeCount,
+        });
+        try {
+          const blobUrl = await fetchAndCacheAudioBlobUrl(bundledPath);
+          if (!active) {
+            URL.revokeObjectURL(blobUrl);
+            return true;
+          }
+          if (activeBlobRef.current && activeBlobRef.current !== blobUrl) {
+            URL.revokeObjectURL(activeBlobRef.current);
+          }
+          activeBlobRef.current = blobUrl;
+          setAudioUrl(blobUrl);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
       if (alarm.cachedAudioUrl && retryToken === 0) {
         try {
           const blobUrl = await fetchAndCacheAudioBlobUrl(alarm.cachedAudioUrl);
@@ -164,8 +216,27 @@ export const AlarmRingingOverlay: React.FC<AlarmRingingOverlayProps> = ({
           setLoadingAudio(false);
           return;
         } catch {
-          // Fall through to generate fresh voice audio on server
+          // Fall through to live server or bundled Auntie WAV
         }
+      }
+
+      if (!navigator.onLine || !getAuthToken()) {
+        const bundledOk = await playBundledAuntieWav();
+        if (!bundledOk && active) {
+          const spoken = speakOfflineDialogue(
+            alarm.cachedDialogueText ||
+              `It's ${alarm.timeHhmm}! Time for "${alarm.label}".`,
+            alarm.language
+          );
+          speechStopRef.current = spoken.stop;
+          setStatusNote(
+            spoken.supported
+              ? 'Ringing with on-device voice & morning chime.'
+              : 'Ringing with morning chime.'
+          );
+        }
+        if (active) setLoadingAudio(false);
+        return;
       }
 
       try {
@@ -184,11 +255,24 @@ export const AlarmRingingOverlay: React.FC<AlarmRingingOverlayProps> = ({
         setAudioUrl(blobUrl);
       } catch (err) {
         if (!active) return;
-        setAudioError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to synthesize Auntie voice right now. Ringing with chime.'
-        );
+        const bundledOk = await playBundledAuntieWav();
+        if (!bundledOk) {
+          if (isApiUnreachableError(err)) {
+            const spoken = speakOfflineDialogue(
+              alarm.cachedDialogueText ||
+                `It's ${alarm.timeHhmm}! Time for "${alarm.label}".`,
+              alarm.language
+            );
+            speechStopRef.current = spoken.stop;
+            setStatusNote('Ringing with on-device voice & morning chime.');
+          } else {
+            setAudioError(
+              err instanceof Error
+                ? err.message
+                : 'Unable to synthesize Auntie voice right now. Ringing with chime.'
+            );
+          }
+        }
       } finally {
         if (active) setLoadingAudio(false);
       }
@@ -204,7 +288,7 @@ export const AlarmRingingOverlay: React.FC<AlarmRingingOverlayProps> = ({
         activeBlobRef.current = null;
       }
     };
-  }, [alarm, retryToken, stopAllAudio, stopChimes]);
+  }, [alarm.id, retryToken, stopAllAudio, stopChimes]);
 
   useEffect(() => {
     if (audioUrl) {

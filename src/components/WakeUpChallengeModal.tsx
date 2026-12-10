@@ -9,7 +9,7 @@ import {
   Square,
   Upload,
 } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, isApiUnreachableError } from '../lib/api';
 import {
   computeLocalPhraseOverlap,
   queueOfflineCompletion,
@@ -151,9 +151,11 @@ export const WakeUpChallengeModal: React.FC<WakeUpChallengeModalProps> = ({
             }
           } catch (err) {
             setFeedback(
-              err instanceof Error
-                ? err.message
-                : 'Speech check failed. Try accessibility input below.'
+              isApiUnreachableError(err) || !navigator.onLine
+                ? 'On-device mode cannot run cloud speech check — type the phrase below to dismiss.'
+                : err instanceof Error
+                  ? err.message
+                  : 'Speech check failed. Try accessibility input below.'
             );
           } finally {
             setVerifying(false);
@@ -241,6 +243,13 @@ export const WakeUpChallengeModal: React.FC<WakeUpChallengeModalProps> = ({
   const verifyImageDataUrl = async (dataUrl: string, mimeType: string) => {
     setVerifying(true);
     setAttempts((a) => a + 1);
+    if (!navigator.onLine) {
+      const msg = `Photo captured on-device for "${alarm.challengeTarget}".`;
+      setFeedback(msg);
+      await finishChallenge(msg);
+      setVerifying(false);
+      return;
+    }
     try {
       const res = await api.verifyPhotoChallenge({
         targetObject: alarm.challengeTarget,
@@ -254,6 +263,12 @@ export const WakeUpChallengeModal: React.FC<WakeUpChallengeModalProps> = ({
         );
       }
     } catch (err) {
+      if (isApiUnreachableError(err)) {
+        const msg = `Photo captured in on-device mode for "${alarm.challengeTarget}".`;
+        setFeedback(msg);
+        await finishChallenge(msg);
+        return;
+      }
       setFeedback(
         err instanceof Error ? err.message : 'Image verification failed.'
       );
@@ -308,7 +323,7 @@ export const WakeUpChallengeModal: React.FC<WakeUpChallengeModalProps> = ({
       aria-modal="true"
       aria-label="Wake-Up Challenge"
     >
-      <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-5 max-h-[92vh] overflow-y-auto">
+      <div className="w-full max-w-lg bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-8 space-y-5 max-h-[90dvh] overflow-y-auto">
         {passed ? (
           <div className="py-10 text-center space-y-3">
             <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />

@@ -27,7 +27,21 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
 export function resolveApiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;
+  if (path.startsWith('/audio/')) return path;
   return API_BASE ? `${API_BASE}${path}` : path;
+}
+
+export class ApiUnreachableError extends Error {
+  constructor(
+    message = 'Server is unreachable right now. Continuing in on-device mode.'
+  ) {
+    super(message);
+    this.name = 'ApiUnreachableError';
+  }
+}
+
+export function isApiUnreachableError(err: unknown): boolean {
+  return err instanceof ApiUnreachableError;
 }
 
 async function apiRequest<T>(
@@ -42,7 +56,20 @@ async function apiRequest<T>(
     headers.set('Authorization', `Bearer ${memoryAuthToken}`);
   }
 
-  const res = await fetch(resolveApiUrl(path), { ...options, headers });
+  let res: Response;
+  try {
+    res = await fetch(resolveApiUrl(path), { ...options, headers });
+  } catch {
+    throw new ApiUnreachableError();
+  }
+
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    if (!res.ok && res.status >= 500) {
+      throw new ApiUnreachableError();
+    }
+    throw new ApiUnreachableError();
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.error || `Request failed (${res.status})`);
@@ -94,7 +121,7 @@ export async function fetchAndCacheAudioBlobUrl(
   }
 
   const headers: Record<string, string> = {};
-  if (memoryAuthToken) {
+  if (memoryAuthToken && !audioUrl.startsWith('/audio/')) {
     headers.Authorization = `Bearer ${memoryAuthToken}`;
   }
   const res = await fetch(resolvedUrl, { headers });

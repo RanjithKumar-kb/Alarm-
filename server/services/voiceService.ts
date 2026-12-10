@@ -200,21 +200,76 @@ export async function synthesizeAuntieSpeech(
     return { asset: existingAsset, cacheHit: true };
   }
 
+  const resolveBundledFallbackBuffer = (): Buffer | null => {
+    const fileName =
+      input.snoozeCount > 0
+        ? 'auntie-snooze.wav'
+        : input.language === 'tamil'
+          ? 'auntie-tamil.wav'
+          : input.personalityMode === 'strict'
+            ? 'auntie-fitness.wav'
+            : 'auntie-wake_up.wav';
+    const candidate = path.resolve(process.cwd(), 'public', 'audio', fileName);
+    const fallbackCandidate = path.resolve(
+      process.cwd(),
+      'public',
+      'audio',
+      'auntie-routine.wav'
+    );
+    const target = fs.existsSync(candidate) ? candidate : fallbackCandidate;
+    if (fs.existsSync(target)) {
+      const buf = fs.readFileSync(target);
+      validateWavBuffer(buf);
+      return buf;
+    }
+    return null;
+  };
+
   let wavBuffer: Buffer;
-  if (voiceConfig.provider === 'sarvam') {
-    wavBuffer = await synthesizeWithSarvam(
-      voiceConfig,
-      input.spokenScript,
-      languageCode
-    );
-  } else {
-    wavBuffer = await synthesizeWithGeminiTts(
-      voiceConfig,
-      input.spokenScript,
-      input.language,
-      input.personalityMode,
-      input.snoozeCount
-    );
+  try {
+    if (voiceConfig.provider === 'sarvam') {
+      wavBuffer = await synthesizeWithSarvam(
+        voiceConfig,
+        input.spokenScript,
+        languageCode
+      );
+    } else {
+      wavBuffer = await synthesizeWithGeminiTts(
+        voiceConfig,
+        input.spokenScript,
+        input.language,
+        input.personalityMode,
+        input.snoozeCount
+      );
+    }
+  } catch (err) {
+    const fallbackAsset =
+      state.audioAssets.find(
+        (a) =>
+          a.voiceConfigVersion === voiceConfig.configVersion &&
+          a.provider === voiceConfig.provider &&
+          a.modelId === voiceConfig.modelId &&
+          a.speakerId === voiceConfig.speakerId &&
+          a.languageCode === languageCode &&
+          fs.existsSync(a.storagePath)
+      ) ||
+      state.audioAssets.find(
+        (a) =>
+          a.voiceConfigVersion === voiceConfig.configVersion &&
+          a.provider === voiceConfig.provider &&
+          a.modelId === voiceConfig.modelId &&
+          a.speakerId === voiceConfig.speakerId &&
+          fs.existsSync(a.storagePath)
+      );
+    if (fallbackAsset) {
+      return { asset: fallbackAsset, cacheHit: true };
+    }
+    const bundledBuffer = resolveBundledFallbackBuffer();
+    if (bundledBuffer) {
+      wavBuffer = bundledBuffer;
+    } else {
+      throw err;
+    }
   }
 
   const cacheDir = dbStore.getAudioCacheDir();

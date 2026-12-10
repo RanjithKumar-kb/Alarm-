@@ -8,9 +8,15 @@
     --font-mono: "JetBrains Mono", ui-monospace, monospace;
   }
 
-  html {
+  html, body {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
+    overscroll-behavior-y: contain;
+  }
+
+  button, a, input, select, textarea, [role="button"], [role="switch"] {
+    touch-action: manipulation;
   }
 
   h1, h2, .font-display {

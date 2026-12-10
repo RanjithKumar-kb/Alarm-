@@ -1,8 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Lock, Play, ShieldCheck, Volume2 } from 'lucide-react';
-import { api, fetchAndCacheAudioBlobUrl } from '../lib/api';
 import {
+  api,
+  fetchAndCacheAudioBlobUrl,
+  getAuthToken,
+  isApiUnreachableError,
+} from '../lib/api';
+import {
+  buildLocalAuntieCue,
+  getBundledAuntieAudioUrl,
+  loadOfflineWorkspace,
+} from '../lib/offlineWorkspace';
+import {
+  playMorningChime,
   playWavViaWebAudio,
+  speakOfflineDialogue,
   unlockAudioEngine,
   type WebAudioPlaybackHandle,
 } from '../lib/soundEngine';
@@ -48,6 +60,34 @@ export const VoiceStudioView: React.FC = () => {
   const [adminMsg, setAdminMsg] = useState('');
 
   useEffect(() => {
+    const applyDefaultOfflineConfig = () => {
+      const fallbackCfg: VoiceConfiguration = {
+        id: 'voice-cfg-v1-gemini',
+        configVersion: '1.0.0',
+        provider: 'gemini-tts',
+        modelId: 'gemini-3.8-flash-tts',
+        speakerId: 'Kore',
+        voicePersonaDescription:
+          'Mature late-50s South Indian Auntie with warm yet firm family authority.',
+        sampleRateHz: 24000,
+        pace: 1.0,
+        isActive: true,
+        lockedByAdmin: true,
+        updatedBy: 'on-device',
+        createdAt: new Date().toISOString(),
+      };
+      setVoiceConfig(fallbackCfg);
+      setReasoningModel('gemini-3.5-flash-lite');
+      setAdminProvider(fallbackCfg.provider);
+      setAdminModelId(fallbackCfg.modelId);
+      setAdminSpeakerId(fallbackCfg.speakerId);
+    };
+
+    if (!navigator.onLine || !getAuthToken()) {
+      applyDefaultOfflineConfig();
+      return;
+    }
+
     api
       .getVoiceConfig()
       .then((res) => {
@@ -60,6 +100,10 @@ export const VoiceStudioView: React.FC = () => {
         setAdminSpeakerId(res.voiceConfig.speakerId);
       })
       .catch((err) => {
+        if (isApiUnreachableError(err)) {
+          applyDefaultOfflineConfig();
+          return;
+        }
         setError(err instanceof Error ? err.message : 'Unable to load voice config.');
       });
   }, []);
@@ -75,7 +119,7 @@ export const VoiceStudioView: React.FC = () => {
   }, [audioObjectUrl]);
 
   const handleGenerateAndPlay = async () => {
-    await unlockAudioEngine();
+    void unlockAudioEngine();
     if (webAudioHandleRef.current) {
       webAudioHandleRef.current.stop();
       webAudioHandleRef.current = null;
@@ -83,6 +127,80 @@ export const VoiceStudioView: React.FC = () => {
     setGenerating(true);
     setError('');
     setNeedsManualPlay(false);
+
+    const runOfflinePreview = async () => {
+      const savedName = loadOfflineWorkspace()?.user.fullName || 'kanna';
+      const nowTime = new Date().toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const text = buildLocalAuntieCue({
+        userName: savedName,
+        label: customContext.trim() || routineCategory.replace('_', ' '),
+        timeHhmm: nowTime,
+        language,
+        personalityMode,
+        routineCategory,
+        snoozeCount,
+      });
+      setDialogue({
+        id: `local-dlg-${Date.now()}`,
+        userId: 'local-user',
+        alarmId: null,
+        language,
+        personalityMode,
+        snoozeCount,
+        dialogueText: text,
+        spokenScript: text,
+        emotionalCues: [personalityMode, 'offline-wav'],
+        referencedGoal: customContext.trim() || 'Daily Routine',
+        reasoningModel: 'on-device',
+        createdAt: new Date().toISOString(),
+      });
+
+      const bundledPath = getBundledAuntieAudioUrl({
+        routineCategory,
+        language,
+        snoozeCount,
+      });
+      try {
+        const blobUrl = await fetchAndCacheAudioBlobUrl(bundledPath);
+        if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+        setAudioObjectUrl(blobUrl);
+        setCacheHit(true);
+        setTimeout(async () => {
+          if (audioRef.current) {
+            try {
+              audioRef.current.currentTime = 0;
+              audioRef.current.volume = 1;
+              await audioRef.current.play();
+              setNeedsManualPlay(false);
+              return;
+            } catch {
+              // Fall back to Web Audio API
+            }
+          }
+          try {
+            webAudioHandleRef.current = await playWavViaWebAudio(blobUrl, false);
+            setNeedsManualPlay(false);
+          } catch {
+            setNeedsManualPlay(true);
+          }
+        }, 60);
+      } catch {
+        setCacheHit(false);
+        setAudioObjectUrl(null);
+        playMorningChime();
+        speakOfflineDialogue(text, language);
+      }
+    };
+
+    if (!navigator.onLine || !getAuthToken()) {
+      await runOfflinePreview();
+      setGenerating(false);
+      return;
+    }
+
     try {
       const currentTimeLabel = new Date().toLocaleTimeString([], {
         hour: '2-digit',
@@ -124,9 +242,11 @@ export const VoiceStudioView: React.FC = () => {
         }
       }, 60);
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Speech synthesis failed.'
-      );
+      if (isApiUnreachableError(err)) {
+        await runOfflinePreview();
+        return;
+      }
+      await runOfflinePreview();
     } finally {
       setGenerating(false);
     }

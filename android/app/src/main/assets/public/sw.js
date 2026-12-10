@@ -87,7 +87,7 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "revision": "3e1f0f91584ef431573b1d4905cc4546"
   }, {
     "url": "index.html",
-    "revision": "044a9139ef3678f49264630013dc6b74"
+    "revision": "5a1d58e4cfb5f19a2c523cfaffe7da57"
   }, {
     "url": "icon.svg",
     "revision": "9a41bacbdbd63cdc1fd8448ff8d3c2f1"
@@ -104,13 +104,28 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
     "url": "src/assets/images/auntie_portrait_1796888454717.jpg",
     "revision": "e5f3fa43cc5f3c826d07b1fa1e0f9a31"
   }, {
+    "url": "audio/auntie-wake_up.wav",
+    "revision": "754666d037615a48fd77301d174807c8"
+  }, {
+    "url": "audio/auntie-tamil.wav",
+    "revision": "14f0a166330c7be2d2f801257c522fef"
+  }, {
+    "url": "audio/auntie-snooze.wav",
+    "revision": "93caf42066a8d2a494db6ddf81656db8"
+  }, {
+    "url": "audio/auntie-routine.wav",
+    "revision": "59d7e4d2995c68e2f6115c88834acf01"
+  }, {
+    "url": "audio/auntie-fitness.wav",
+    "revision": "f906da819591617b0dd190a37e928bba"
+  }, {
     "url": "assets/workbox-window.prod.es5-Bd17z0YL.js",
     "revision": null
   }, {
-    "url": "assets/index-C5mVIfrW.css",
+    "url": "assets/index-BzjfHFB4.css",
     "revision": null
   }, {
-    "url": "assets/index-B78Hmzy-.js",
+    "url": "assets/index-Bb1z4dS9.js",
     "revision": null
   }, {
     "url": "apple-touch-icon.png",

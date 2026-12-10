@@ -1,7 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Check, Lock, Sparkles, UserCheck, WifiOff } from 'lucide-react';
-import { api, setAuthToken } from '../lib/api';
-import { loadOfflineWorkspace } from '../lib/offlineWorkspace';
+import {
+  api,
+  getAuthToken,
+  isApiUnreachableError,
+  setAuthToken,
+} from '../lib/api';
+import {
+  createLocalWorkspaceSession,
+  loadOfflineWorkspace,
+  updateOfflineGoals,
+  updateOfflineProfileAndPrefs,
+} from '../lib/offlineWorkspace';
+import { unlockAudioEngine } from '../lib/soundEngine';
 import { PWAInstallButton } from './PWAInstallUI';
 import type {
   PersonalityMode,
@@ -10,7 +21,10 @@ import type {
 } from '../types/alarm';
 
 interface WelcomeAuthScreenProps {
-  onAuthenticated: (user: UserProfile, needsOnboarding: boolean) => void;
+  onAuthenticated: (
+    user: UserProfile,
+    needsOnboarding: boolean
+  ) => Promise<void> | void;
   onResumeOffline?: () => void;
 }
 
@@ -39,14 +53,40 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const enterStandaloneOffline = (opts: {
+    fullName: string;
+    email?: string;
+    onboardingCompleted?: boolean;
+  }) => {
+    setAuthToken(null);
+    createLocalWorkspaceSession({
+      fullName: opts.fullName,
+      email: opts.email,
+      onboardingCompleted: opts.onboardingCompleted ?? true,
+      language,
+      personalityMode: personality,
+    });
+    if (onResumeOffline) {
+      onResumeOffline();
+    }
+  };
+
   const handleDemoEnter = async () => {
+    void unlockAudioEngine();
     setLoading(true);
     setError('');
     try {
       const res = await api.demoLogin('Karthik');
       setAuthToken(res.token);
-      onAuthenticated(res.user, false);
+      await onAuthenticated(res.user, false);
     } catch (err) {
+      if (isApiUnreachableError(err) || !navigator.onLine) {
+        enterStandaloneOffline({
+          fullName: 'Karthik',
+          onboardingCompleted: true,
+        });
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Unable to start demo session.');
     } finally {
       setLoading(false);
@@ -55,13 +95,30 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    void unlockAudioEngine();
     setLoading(true);
     setError('');
     try {
       const res = await api.login({ email, password });
       setAuthToken(res.token);
-      onAuthenticated(res.user, !res.user.onboardingCompleted);
+      await onAuthenticated(res.user, !res.user.onboardingCompleted);
     } catch (err) {
+      if (isApiUnreachableError(err) || !navigator.onLine) {
+        const existing = loadOfflineWorkspace();
+        if (existing && (!email.trim() || existing.user.email === email.trim())) {
+          setAuthToken(null);
+          onResumeOffline?.();
+          return;
+        }
+        const inferredName =
+          email.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'Karthik';
+        enterStandaloneOffline({
+          fullName: inferredName,
+          email: email.trim() || undefined,
+          onboardingCompleted: true,
+        });
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Sign in failed.');
     } finally {
       setLoading(false);
@@ -70,6 +127,7 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    void unlockAudioEngine();
     setLoading(true);
     setError('');
     try {
@@ -77,15 +135,67 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
       setAuthToken(res.token);
       setMode('onboarding');
     } catch (err) {
+      if (isApiUnreachableError(err) || !navigator.onLine) {
+        setAuthToken(null);
+        createLocalWorkspaceSession({
+          fullName: fullName.trim() || 'User',
+          email: email.trim() || undefined,
+          onboardingCompleted: false,
+        });
+        setMode('onboarding');
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Registration failed.');
     } finally {
       setLoading(false);
     }
   };
 
+  const finishOfflineOnboarding = () => {
+    setAuthToken(null);
+    createLocalWorkspaceSession({
+      fullName: fullName.trim() || 'User',
+      email: email.trim() || undefined,
+      onboardingCompleted: true,
+      language,
+      personalityMode: personality,
+    });
+    updateOfflineProfileAndPrefs({
+      fullName: fullName.trim() || undefined,
+      preferredLanguage: language,
+      defaultPersonalityMode: personality,
+      dailyRoutineSummary: routine,
+      wakeTargetTime: wakeTarget,
+      onboardingCompleted: true,
+    });
+    if (goalTitle.trim()) {
+      updateOfflineGoals((prev) => [
+        {
+          id: `local-goal-${Date.now()}`,
+          userId: loadOfflineWorkspace()?.user.id || 'local-user',
+          title: goalTitle.trim(),
+          category: 'health',
+          targetFrequency: 'daily',
+          priority: 1,
+          isActive: true,
+          streakDays: 1,
+          createdAt: new Date().toISOString(),
+        },
+        ...prev.filter((g) => g.title !== goalTitle.trim()),
+      ]);
+    }
+    onResumeOffline?.();
+  };
+
   const handleFinishOnboarding = async () => {
+    void unlockAudioEngine();
     setLoading(true);
     setError('');
+    if (!getAuthToken() || !navigator.onLine) {
+      finishOfflineOnboarding();
+      setLoading(false);
+      return;
+    }
     try {
       const updated = await api.updateProfile({
         fullName: fullName.trim() || undefined,
@@ -103,8 +213,12 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
           priority: 1,
         });
       }
-      onAuthenticated(updated.user, false);
+      await onAuthenticated(updated.user, false);
     } catch (err) {
+      if (isApiUnreachableError(err) || !navigator.onLine) {
+        finishOfflineOnboarding();
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Could not save preferences.');
     } finally {
       setLoading(false);
@@ -112,12 +226,12 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F7F9] dark:bg-[#0B101B] text-slate-900 dark:text-slate-100 flex flex-col">
-      <header className="w-full max-w-6xl mx-auto px-6 py-5 flex items-center justify-between gap-4">
-        <span className="font-display text-xl font-semibold tracking-tight whitespace-nowrap shrink-0">
+    <div className="min-h-[100dvh] overflow-x-clip bg-[#F6F7F9] dark:bg-[#0B101B] text-slate-900 dark:text-slate-100 flex flex-col">
+      <header className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-2 sm:gap-4">
+        <span className="font-display text-lg sm:text-xl font-semibold tracking-tight whitespace-nowrap shrink-0">
           Smart Alarm
         </span>
-        <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-4 shrink-0">
           <PWAInstallButton />
           {mode !== 'login' && mode !== 'onboarding' && (
             <button
@@ -126,7 +240,7 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
                 setError('');
                 setMode('login');
               }}
-              className="min-h-[44px] px-3 sm:px-4 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white whitespace-nowrap shrink-0"
+              className="hidden sm:inline-flex items-center min-h-[44px] px-3 sm:px-4 text-sm font-medium text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white whitespace-nowrap shrink-0"
             >
               Sign In
             </button>
@@ -138,7 +252,7 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
                 setError('');
                 setMode('register');
               }}
-              className="min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl bg-[#1E3A5F] text-white text-sm font-medium hover:bg-[#162C49] transition-colors whitespace-nowrap shrink-0"
+              className="min-h-[40px] sm:min-h-[44px] px-3 sm:px-5 py-2 rounded-xl bg-[#1E3A5F] text-white text-xs sm:text-sm font-medium hover:bg-[#162C49] transition-colors whitespace-nowrap shrink-0"
             >
               Create Account
             </button>
@@ -146,7 +260,7 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
         </div>
       </header>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-6 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-10 items-stretch">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
         {/* Left Editorial Hero */}
         <section className="lg:col-span-7 flex flex-col justify-between gap-8">
           <div className="space-y-5 max-w-2xl">
