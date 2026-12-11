@@ -173,7 +173,12 @@ export interface SynthesizeSpeechInput {
 
 export async function synthesizeAuntieSpeech(
   input: SynthesizeSpeechInput
-): Promise<{ asset: AudioAssetRecord; cacheHit: boolean }> {
+): Promise<{
+  asset: AudioAssetRecord | null;
+  cacheHit: boolean;
+  audioMode: 'ai-wav' | 'device-tts';
+  fallbackReason?: string;
+}> {
   const voiceConfig = dbStore.getActiveVoiceConfig();
   const languageCode = LANGUAGE_TO_BCP47[input.language];
 
@@ -195,35 +200,11 @@ export async function synthesizeAuntieSpeech(
   });
 
   const state = dbStore.getState();
+  // Only reuse a cached WAV when the EXACT custom script & locked voice hash match
   const existingAsset = state.audioAssets.find((a) => a.cacheKey === cacheKey);
   if (existingAsset && fs.existsSync(existingAsset.storagePath)) {
-    return { asset: existingAsset, cacheHit: true };
+    return { asset: existingAsset, cacheHit: true, audioMode: 'ai-wav' };
   }
-
-  const resolveBundledFallbackBuffer = (): Buffer | null => {
-    const fileName =
-      input.snoozeCount > 0
-        ? 'auntie-snooze.wav'
-        : input.language === 'tamil'
-          ? 'auntie-tamil.wav'
-          : input.personalityMode === 'strict'
-            ? 'auntie-fitness.wav'
-            : 'auntie-wake_up.wav';
-    const candidate = path.resolve(process.cwd(), 'public', 'audio', fileName);
-    const fallbackCandidate = path.resolve(
-      process.cwd(),
-      'public',
-      'audio',
-      'auntie-routine.wav'
-    );
-    const target = fs.existsSync(candidate) ? candidate : fallbackCandidate;
-    if (fs.existsSync(target)) {
-      const buf = fs.readFileSync(target);
-      validateWavBuffer(buf);
-      return buf;
-    }
-    return null;
-  };
 
   let wavBuffer: Buffer;
   try {
@@ -243,33 +224,16 @@ export async function synthesizeAuntieSpeech(
       );
     }
   } catch (err) {
-    const fallbackAsset =
-      state.audioAssets.find(
-        (a) =>
-          a.voiceConfigVersion === voiceConfig.configVersion &&
-          a.provider === voiceConfig.provider &&
-          a.modelId === voiceConfig.modelId &&
-          a.speakerId === voiceConfig.speakerId &&
-          a.languageCode === languageCode &&
-          fs.existsSync(a.storagePath)
-      ) ||
-      state.audioAssets.find(
-        (a) =>
-          a.voiceConfigVersion === voiceConfig.configVersion &&
-          a.provider === voiceConfig.provider &&
-          a.modelId === voiceConfig.modelId &&
-          a.speakerId === voiceConfig.speakerId &&
-          fs.existsSync(a.storagePath)
-      );
-    if (fallbackAsset) {
-      return { asset: fallbackAsset, cacheHit: true };
-    }
-    const bundledBuffer = resolveBundledFallbackBuffer();
-    if (bundledBuffer) {
-      wavBuffer = bundledBuffer;
-    } else {
-      throw err;
-    }
+    // Do NOT replay an unrelated alarm's recording or hardcoded name audio.
+    // Signal the client to speak this alarm's EXACT custom message via on-device TTS.
+    const reason =
+      err instanceof Error ? err.message : 'TTS provider unavailable.';
+    return {
+      asset: null,
+      cacheHit: false,
+      audioMode: 'device-tts',
+      fallbackReason: reason,
+    };
   }
 
   const cacheDir = dbStore.getAudioCacheDir();
@@ -296,5 +260,5 @@ export async function synthesizeAuntieSpeech(
   state.audioAssets.push(asset);
   dbStore.save();
 
-  return { asset, cacheHit: false };
+  return { asset, cacheHit: false, audioMode: 'ai-wav' };
 }

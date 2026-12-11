@@ -6,13 +6,8 @@ import {
   getAuthToken,
   isApiUnreachableError,
 } from '../lib/api';
+import { buildLocalCustomAlarmCue } from '../lib/offlineWorkspace';
 import {
-  buildLocalAuntieCue,
-  getBundledAuntieAudioUrl,
-  loadOfflineWorkspace,
-} from '../lib/offlineWorkspace';
-import {
-  playMorningChime,
   playWavViaWebAudio,
   speakOfflineDialogue,
   unlockAudioEngine,
@@ -23,20 +18,26 @@ import type {
   PersonalityMode,
   RoutineCategory,
   SupportedLanguage,
+  UserProfile,
   VoiceConfiguration,
 } from '../types/alarm';
 
-export const VoiceStudioView: React.FC = () => {
+interface VoiceStudioViewProps {
+  user: UserProfile;
+}
+
+export const VoiceStudioView: React.FC<VoiceStudioViewProps> = ({ user }) => {
+  const isGuest = Boolean(user.isGuest) || !user.fullName.trim();
   const [voiceConfig, setVoiceConfig] = useState<VoiceConfiguration | null>(null);
   const [reasoningModel, setReasoningModel] = useState('');
   const [adminPasscodeConfigured, setAdminPasscodeConfigured] = useState(false);
   const [sarvamKeyConfigured, setSarvamKeyConfigured] = useState(false);
 
-  const [language, setLanguage] = useState<SupportedLanguage>('tanglish');
+  const [language, setLanguage] = useState<SupportedLanguage>('english');
   const [personalityMode, setPersonalityMode] =
     useState<PersonalityMode>('caring');
   const [routineCategory, setRoutineCategory] =
-    useState<RoutineCategory>('wake_up');
+    useState<RoutineCategory>('focus_work');
   const [snoozeCount, setSnoozeCount] = useState(0);
   const [customContext, setCustomContext] = useState('');
 
@@ -45,9 +46,11 @@ export const VoiceStudioView: React.FC = () => {
   const [dialogue, setDialogue] = useState<GeneratedDialogue | null>(null);
   const [cacheHit, setCacheHit] = useState(false);
   const [audioObjectUrl, setAudioObjectUrl] = useState<string | null>(null);
+  const [audioSourceLabel, setAudioSourceLabel] = useState('');
   const [needsManualPlay, setNeedsManualPlay] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const webAudioHandleRef = useRef<WebAudioPlaybackHandle | null>(null);
+  const speechStopRef = useRef<(() => void) | null>(null);
 
   // Admin Lock Management
   const [showAdminPanel, setShowAdminPanel] = useState(false);
@@ -114,9 +117,26 @@ export const VoiceStudioView: React.FC = () => {
         webAudioHandleRef.current.stop();
         webAudioHandleRef.current = null;
       }
+      if (speechStopRef.current) {
+        speechStopRef.current();
+        speechStopRef.current = null;
+      }
       if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
     };
   }, [audioObjectUrl]);
+
+  const playSpokenFallback = (text: string, lang: SupportedLanguage) => {
+    if (speechStopRef.current) {
+      speechStopRef.current();
+      speechStopRef.current = null;
+    }
+    if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+    setAudioObjectUrl(null);
+    setCacheHit(false);
+    setAudioSourceLabel('Played with on-device custom speech');
+    const spoken = speakOfflineDialogue(text, lang);
+    speechStopRef.current = spoken.stop;
+  };
 
   const handleGenerateAndPlay = async () => {
     void unlockAudioEngine();
@@ -124,50 +144,80 @@ export const VoiceStudioView: React.FC = () => {
       webAudioHandleRef.current.stop();
       webAudioHandleRef.current = null;
     }
+    if (speechStopRef.current) {
+      speechStopRef.current();
+      speechStopRef.current = null;
+    }
     setGenerating(true);
     setError('');
     setNeedsManualPlay(false);
 
-    const runOfflinePreview = async () => {
-      const savedName = loadOfflineWorkspace()?.user.fullName || 'kanna';
-      const nowTime = new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      const text = buildLocalAuntieCue({
-        userName: savedName,
-        label: customContext.trim() || routineCategory.replace('_', ' '),
-        timeHhmm: nowTime,
+    const effectiveMessage =
+      customContext.trim() ||
+      (language === 'tamil'
+        ? 'மருந்து சாப்பிடவும் தண்ணீர் குடிக்கவும்'
+        : 'take a short break and drink water');
+
+    const nowDate = new Date();
+    const hhmm = `${String(nowDate.getHours()).padStart(2, '0')}:${String(
+      nowDate.getMinutes()
+    ).padStart(2, '0')}`;
+
+    const runOfflinePreview = () => {
+      const text = buildLocalCustomAlarmCue({
+        customMessage: effectiveMessage,
+        timeHhmm: hhmm,
         language,
         personalityMode,
-        routineCategory,
+        userName: isGuest ? null : user.fullName,
+        isGuest,
         snoozeCount,
       });
       setDialogue({
         id: `local-dlg-${Date.now()}`,
-        userId: 'local-user',
+        userId: user.id,
         alarmId: null,
         language,
         personalityMode,
         snoozeCount,
         dialogueText: text,
         spokenScript: text,
-        emotionalCues: [personalityMode, 'offline-wav'],
-        referencedGoal: customContext.trim() || 'Daily Routine',
+        emotionalCues: [personalityMode, 'custom-speech'],
+        referencedGoal: effectiveMessage,
         reasoningModel: 'on-device',
         createdAt: new Date().toISOString(),
       });
+      playSpokenFallback(text, language);
+    };
 
-      const bundledPath = getBundledAuntieAudioUrl({
-        routineCategory,
+    if (!navigator.onLine || !getAuthToken()) {
+      runOfflinePreview();
+      setGenerating(false);
+      return;
+    }
+
+    try {
+      const res = await api.previewVoice({
         language,
+        personalityMode,
         snoozeCount,
+        alarmLabel: effectiveMessage.slice(0, 60),
+        customContext: effectiveMessage,
+        currentTimeLabel: hhmm,
+        routineCategory,
       });
-      try {
-        const blobUrl = await fetchAndCacheAudioBlobUrl(bundledPath);
+      setDialogue(res.dialogue);
+      setCacheHit(res.cacheHit);
+      setVoiceConfig(res.voiceConfig);
+
+      if (res.audioUrl && res.audioUrl.startsWith('/api/audio/')) {
+        const blobUrl = await fetchAndCacheAudioBlobUrl(res.audioUrl);
         if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
         setAudioObjectUrl(blobUrl);
-        setCacheHit(true);
+        setAudioSourceLabel(
+          res.cacheHit ? 'Served from WAV cache' : 'Freshly synthesized AI WAV'
+        );
+
         setTimeout(async () => {
           if (audioRef.current) {
             try {
@@ -177,7 +227,7 @@ export const VoiceStudioView: React.FC = () => {
               setNeedsManualPlay(false);
               return;
             } catch {
-              // Fall back to Web Audio API
+              // Fall back to unlocked AudioContext playback
             }
           }
           try {
@@ -187,66 +237,14 @@ export const VoiceStudioView: React.FC = () => {
             setNeedsManualPlay(true);
           }
         }, 60);
-      } catch {
-        setCacheHit(false);
-        setAudioObjectUrl(null);
-        playMorningChime();
-        speakOfflineDialogue(text, language);
+      } else {
+        playSpokenFallback(
+          res.dialogue.spokenScript || res.dialogue.dialogueText,
+          language
+        );
       }
-    };
-
-    if (!navigator.onLine || !getAuthToken()) {
-      await runOfflinePreview();
-      setGenerating(false);
-      return;
-    }
-
-    try {
-      const currentTimeLabel = new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      });
-      const res = await api.previewVoice({
-        language,
-        personalityMode,
-        snoozeCount,
-        customContext: customContext.trim() || undefined,
-        currentTimeLabel,
-        routineCategory,
-      });
-      setDialogue(res.dialogue);
-      setCacheHit(res.cacheHit);
-      setVoiceConfig(res.voiceConfig);
-
-      const blobUrl = await fetchAndCacheAudioBlobUrl(res.audioUrl);
-      if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
-      setAudioObjectUrl(blobUrl);
-
-      setTimeout(async () => {
-        if (audioRef.current) {
-          try {
-            audioRef.current.currentTime = 0;
-            audioRef.current.volume = 1;
-            await audioRef.current.play();
-            setNeedsManualPlay(false);
-            return;
-          } catch {
-            // Fall back to unlocked AudioContext playback
-          }
-        }
-        try {
-          webAudioHandleRef.current = await playWavViaWebAudio(blobUrl, false);
-          setNeedsManualPlay(false);
-        } catch {
-          setNeedsManualPlay(true);
-        }
-      }, 60);
-    } catch (err) {
-      if (isApiUnreachableError(err)) {
-        await runOfflinePreview();
-        return;
-      }
-      await runOfflinePreview();
+    } catch {
+      runOfflinePreview();
     } finally {
       setGenerating(false);
     }
@@ -316,13 +314,11 @@ export const VoiceStudioView: React.FC = () => {
         <div className="space-y-4">
           <div>
             <label className="block text-sm font-medium mb-2">Language</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               {(
                 [
-                  ['tanglish', 'Tanglish'],
-                  ['tamil', 'Tamil'],
                   ['english', 'English'],
-                  ['hindi', 'Hindi'],
+                  ['tamil', 'தமிழ் (Tamil)'],
                 ] as const
               ).map(([val, label]) => (
                 <button
@@ -370,10 +366,38 @@ export const VoiceStudioView: React.FC = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <label className="block text-sm font-medium mb-1.5">
+              What should Auntie say?
+            </label>
+            <textarea
+              rows={2}
+              value={customContext}
+              onChange={(e) => {
+                const v = e.target.value;
+                setCustomContext(v);
+                if (/[\u0B80-\u0BFF]/.test(v) && language !== 'tamil') {
+                  setLanguage('tamil');
+                }
+              }}
+              placeholder={
+                language === 'tamil'
+                  ? 'எ.கா. காலை மருந்து சாப்பிட்டுவிட்டு அலுவலகம் கிளம்பு'
+                  : 'e.g. Call mom and submit the project report before 5 PM'
+              }
+              className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+            />
+            <p className="text-xs text-slate-500 mt-1">
+              {isGuest
+                ? 'Guest mode: no name will be mentioned.'
+                : `Signed in as ${user.fullName}: your name will be spoken in the preview.`}
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium mb-1.5">
-                Routine Block
+                Category
               </label>
               <select
                 value={routineCategory}
@@ -382,40 +406,28 @@ export const VoiceStudioView: React.FC = () => {
                 }
                 className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
               >
-                <option value="wake_up">Morning Wake-Up</option>
+                <option value="focus_work">Task / Work / Study</option>
+                <option value="wake_up">Wake-Up</option>
+                <option value="medication">Medicine / Health</option>
                 <option value="meals_water">Meals &amp; Hydration</option>
-                <option value="focus_work">Focus &amp; Study</option>
                 <option value="fitness">Fitness &amp; Walk</option>
-                <option value="medication">Medication</option>
-                <option value="wind_down">Night Wind-Down</option>
+                <option value="wind_down">Evening / Sleep</option>
               </select>
             </div>
             <div>
               <label className="block text-sm font-medium mb-1.5">
-                Simulated Snooze Count
+                Snooze Level
               </label>
               <select
                 value={snoozeCount}
                 onChange={(e) => setSnoozeCount(Number(e.target.value))}
                 className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
               >
-                <option value={0}>0 — First Cue</option>
-                <option value={1}>1 — First Snooze Nudge</option>
-                <option value={2}>2 — Second Snooze Firmness</option>
-                <option value="3">3 — Serial Snoozer Escalation</option>
+                <option value={0}>0 — First Ring</option>
+                <option value={1}>1 — First Snooze</option>
+                <option value={2}>2 — Second Snooze</option>
+                <option value={3}>3 — Persistent Snooze</option>
               </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1.5">
-                Optional Context
-              </label>
-              <input
-                type="text"
-                value={customContext}
-                onChange={(e) => setCustomContext(e.target.value)}
-                placeholder="e.g. Exam revision"
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-              />
             </div>
           </div>
 
@@ -441,12 +453,28 @@ export const VoiceStudioView: React.FC = () => {
                 {dialogue.emotionalCues.join(' · ')}
               </span>
               <span>
-                {cacheHit ? 'Served from WAV cache' : 'Freshly synthesized WAV'}
+                {audioSourceLabel ||
+                  (cacheHit ? 'Served from WAV cache' : 'Custom voice playback')}
               </span>
             </div>
             <blockquote className="font-display text-xl leading-relaxed text-slate-900 dark:text-slate-100">
               “{dialogue.dialogueText}”
             </blockquote>
+            {!audioObjectUrl && (
+              <button
+                type="button"
+                onClick={() =>
+                  playSpokenFallback(
+                    dialogue.spokenScript || dialogue.dialogueText,
+                    dialogue.language
+                  )
+                }
+                className="min-h-[40px] px-4 rounded-xl border border-amber-400/60 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-300 text-xs font-semibold inline-flex items-center gap-1.5"
+              >
+                <Play className="w-3.5 h-3.5" />
+                <span>Replay Speech</span>
+              </button>
+            )}
             {audioObjectUrl && (
               <div className="space-y-2">
                 <div className="bg-slate-50 dark:bg-slate-950 rounded-2xl p-3 border border-slate-200/70 dark:border-slate-800 flex items-center gap-3">

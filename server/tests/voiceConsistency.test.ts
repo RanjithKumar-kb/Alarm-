@@ -5,6 +5,7 @@ import {
   computeAudioCacheKey,
 } from '../config/voiceConfig.ts';
 import { computeTokenOverlap } from '../services/challengeService.ts';
+import { extractCustomAlarmFallback } from '../services/aiDialogueService.ts';
 
 function runVoiceConsistencySuite() {
   const lockedConfig = buildInitialVoiceConfiguration();
@@ -99,7 +100,72 @@ function runVoiceConsistencySuite() {
     computeTokenOverlap('I am awake and ready for my goals', 'five more minutes') < 0.3
   );
 
-  console.log('ALL VOICE CONSISTENCY & CHALLENGE TESTS PASSED (7/7 assertions).');
+  // 8. Guest extraction contains NO personal names or pet names
+  const guestDraft = extractCustomAlarmFallback({
+    prompt: 'Remind me at 7:15 AM to call mom and take my tablet',
+    preferredLanguage: 'english',
+    personalityMode: 'caring',
+    userName: null,
+    isGuest: true,
+  });
+  assert.equal(guestDraft.language, 'english');
+  assert.equal(guestDraft.timeHhmm, '07:15');
+  assert.ok(
+    guestDraft.spokenAlarmMessage.toLowerCase().includes('call mom') ||
+      guestDraft.spokenAlarmMessage.toLowerCase().includes('tablet'),
+    'Guest spoken script must include custom task'
+  );
+  assert.ok(
+    !/\b(karthik|priya|arjun|kanna|beta|chella|da|pa)\b/i.test(
+      guestDraft.spokenAlarmMessage
+    ),
+    `Guest spoken script must not contain personal or pet names: ${guestDraft.spokenAlarmMessage}`
+  );
+
+  // 9. Signed-in user extraction includes exact user name
+  const signedInDraft = extractCustomAlarmFallback({
+    prompt: 'Remind me at 9 pm to lock the front gate',
+    preferredLanguage: 'english',
+    personalityMode: 'strict',
+    userName: 'Ananya',
+    isGuest: false,
+  });
+  assert.equal(signedInDraft.timeHhmm, '21:00');
+  assert.ok(
+    signedInDraft.spokenAlarmMessage.includes('Ananya'),
+    `Signed-in script must mention user name Ananya: ${signedInDraft.spokenAlarmMessage}`
+  );
+
+  // 10. Tamil Unicode prompt auto-detects tamil and parses காலை time
+  const tamilMorning = extractCustomAlarmFallback({
+    prompt: 'காலை 6:30 மணிக்கு மருந்து சாப்பிட நினைவூட்டு',
+    preferredLanguage: 'english',
+    personalityMode: 'caring',
+    userName: 'Ananya',
+    isGuest: false,
+  });
+  assert.equal(tamilMorning.language, 'tamil');
+  assert.equal(tamilMorning.timeHhmm, '06:30');
+  assert.ok(tamilMorning.spokenAlarmMessage.includes('Ananya'));
+
+  // 11. Tamil evening prompt parses மாலை 5:45 -> 17:45 with no name for guest
+  const tamilEveningGuest = extractCustomAlarmFallback({
+    prompt: 'மாலை 5:45 மணிக்கு நடைப்பயிற்சி போக அலாரம் வை',
+    preferredLanguage: 'tamil',
+    personalityMode: 'motivational',
+    userName: null,
+    isGuest: true,
+  });
+  assert.equal(tamilEveningGuest.language, 'tamil');
+  assert.equal(tamilEveningGuest.timeHhmm, '17:45');
+  assert.ok(
+    !/(karthik|priya|kanna|beta|கண்ணா|செல்லம்)/i.test(
+      tamilEveningGuest.spokenAlarmMessage
+    ),
+    `Tamil guest script must not contain any name: ${tamilEveningGuest.spokenAlarmMessage}`
+  );
+
+  console.log('ALL VOICE CONSISTENCY & CUSTOM ALARM TESTS PASSED (11/11 assertions).');
 }
 
 runVoiceConsistencySuite();

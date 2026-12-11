@@ -6,16 +6,24 @@ import {
   Clock,
   Download,
   Edit3,
+  LogIn,
   Plus,
-  Sparkles,
   Trash2,
   Volume2,
 } from 'lucide-react';
-import type { AlarmItem, RoutineCategory, UserProfile } from '../types/alarm';
+import { CustomAlarmComposer } from './CustomAlarmComposer';
+import type {
+  AlarmItem,
+  ExtractedAlarmDraft,
+  PersonalityMode,
+  UserProfile,
+} from '../types/alarm';
 
 interface AlarmDashboardProps {
   user: UserProfile;
   alarms: AlarmItem[];
+  defaultLanguage: 'tamil' | 'english';
+  defaultMode: PersonalityMode;
   preparingId: string | null;
   pendingSnooze: {
     alarm: AlarmItem;
@@ -25,35 +33,25 @@ interface AlarmDashboardProps {
   onCancelSnooze: () => void;
   onToggleAlarm: (alarm: AlarmItem) => void;
   onCheckInAlarm: (alarm: AlarmItem, dateKey: string) => void;
-  onLoadStarterRoutine: () => void;
+  onExtractAlarm: (payload: {
+    prompt: string;
+    preferredLanguage: 'tamil' | 'english';
+    personalityMode: PersonalityMode;
+  }) => Promise<ExtractedAlarmDraft>;
+  onCreateFromDraft: (draft: ExtractedAlarmDraft) => Promise<void>;
   onEditAlarm: (alarm: AlarmItem) => void;
   onDeleteAlarm: (id: string) => void;
   onNewAlarm: () => void;
   onPrepareAudio: (alarm: AlarmItem) => void;
   onRingNow: (alarm: AlarmItem) => void;
+  onSignInPrompt: () => void;
 }
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-const ROUTINE_CATEGORY_LABELS: Record<RoutineCategory, string> = {
-  wake_up: 'Morning Wake-Up',
-  meals_water: 'Meals & Hydration',
-  focus_work: 'Deep Focus & Study',
-  fitness: 'Fitness & Walk',
-  medication: 'Health & Medication',
-  wind_down: 'Night Wind-Down',
-};
-
-const CHALLENGE_NAMES: Record<AlarmItem['challengeType'], string> = {
-  speak_phrase: 'Speak Phrase',
-  photo_object: 'Photo Verify',
-  qr_scan: 'QR Scan',
-  movement: 'Movement Steps',
-};
-
 const LANG_NAMES: Record<AlarmItem['language'], string> = {
   tanglish: 'Tanglish',
-  tamil: 'Tamil',
+  tamil: 'தமிழ் (Tamil)',
   english: 'English',
   hindi: 'Hindi',
 };
@@ -114,25 +112,28 @@ function formatDisplayTime(hhmm: string, use24Hour: boolean): string {
 export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
   user,
   alarms,
+  defaultLanguage,
+  defaultMode,
   preparingId,
   pendingSnooze,
   onCancelSnooze,
   onToggleAlarm,
   onCheckInAlarm,
-  onLoadStarterRoutine,
+  onExtractAlarm,
+  onCreateFromDraft,
   onEditAlarm,
   onDeleteAlarm,
   onNewAlarm,
   onPrepareAudio,
   onRingNow,
+  onSignInPrompt,
 }) => {
   const [now, setNow] = useState(() => new Date());
   const [use24Hour, setUse24Hour] = useState(false);
-  const [selectedDay, setSelectedDay] = useState<number | 'all'>(() =>
-    new Date().getDay()
-  );
+  const [selectedDay, setSelectedDay] = useState<number | 'all'>('all');
 
-  // Live 1-second phone clock ticker
+  const isGuest = Boolean(user.isGuest) || !user.fullName.trim();
+
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 1000);
     return () => clearInterval(timer);
@@ -173,14 +174,14 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
     return best;
   }, [alarms, now]);
 
-  const todayRoutineStats = useMemo(() => {
-    const todaysBlocks = alarms.filter(
+  const todayStats = useMemo(() => {
+    const todaysAlarms = alarms.filter(
       (a) => a.isEnabled && a.daysOfWeek.includes(todayDayIdx)
     );
-    const completedToday = todaysBlocks.filter((a) =>
+    const completedToday = todaysAlarms.filter((a) =>
       a.completedDates?.includes(todayKey)
     ).length;
-    return { total: todaysBlocks.length, completed: completedToday };
+    return { total: todaysAlarms.length, completed: completedToday };
   }, [alarms, todayDayIdx, todayKey]);
 
   const filteredAlarms = useMemo(() => {
@@ -191,22 +192,8 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
     return sorted.filter((a) => a.daysOfWeek.includes(selectedDay));
   }, [alarms, selectedDay]);
 
-  const nowMinutes = now.getHours() * 60 + now.getMinutes();
-
-  const getRoutineStatusLabel = (alarm: AlarmItem): string => {
-    if (!alarm.isEnabled) return 'Paused';
-    if (alarm.completedDates?.includes(todayKey)) return 'Completed today';
-    if (!alarm.daysOfWeek.includes(todayDayIdx)) return 'Scheduled other days';
-    const [hh, mm] = alarm.timeHhmm.split(':').map(Number);
-    const startMin = hh * 60 + mm;
-    const endMin = startMin + (alarm.durationMinutes || 30);
-    if (nowMinutes >= startMin && nowMinutes <= endMin) return 'Active window now';
-    if (nowMinutes < startMin) return 'Upcoming today';
-    return 'Earlier today';
-  };
-
   return (
-    <div className="space-y-8">
+    <div className="space-y-7">
       {/* Active Snooze Countdown Alert Banner */}
       {pendingSnooze && (
         <section className="bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4">
@@ -215,7 +202,7 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
               Snoozed: {pendingSnooze.alarm.label} (Snooze #{pendingSnooze.snoozeCount})
             </p>
             <p className="text-xs text-amber-800 dark:text-amber-300 mt-0.5 font-clock">
-              Auntie calls again in {formatCountdownHms(pendingSnooze.ringAtMs, now.getTime())}
+              Rings again in {formatCountdownHms(pendingSnooze.ringAtMs, now.getTime())}
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -237,9 +224,9 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
         </section>
       )}
 
-      {/* Top Hero Row: Actual Phone Time + Next Routine Block */}
+      {/* Top Hero Row: Actual Phone Time + Voice Identity Card */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 flex flex-col justify-between gap-6">
+        <div className="lg:col-span-7 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 flex flex-col justify-between gap-5">
           <div className="flex items-start justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -279,63 +266,54 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
                 </p>
               ) : (
                 <p className="pt-2 text-sm text-slate-500">
-                  No active routine blocks enabled right now.
+                  No custom alarms scheduled yet. Type a reminder below to create one.
                 </p>
               )}
             </div>
 
-            <div className="hidden sm:block text-right shrink-0">
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Today&apos;s Progress
-              </p>
-              <p className="font-clock text-2xl font-bold mt-0.5">
-                {todayRoutineStats.completed}/{todayRoutineStats.total}
-              </p>
-              <p className="text-xs text-slate-400">blocks done</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-3 pt-1">
-            {nextAlarmInfo ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onRingNow(nextAlarmInfo.alarm)}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
-                >
-                  <BellRing className="w-4 h-4" />
-                  <span>Ring Next Block Now</span>
-                </button>
-                <button
-                  type="button"
-                  disabled={preparingId === nextAlarmInfo.alarm.id}
-                  onClick={() => onPrepareAudio(nextAlarmInfo.alarm)}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>
-                    {preparingId === nextAlarmInfo.alarm.id
-                      ? 'Generating Audio...'
-                      : nextAlarmInfo.alarm.cachedAudioAssetId
-                        ? 'Refresh Offline Audio'
-                        : 'Pre-Cache Offline Audio'}
-                  </span>
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                onClick={onNewAlarm}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] text-white text-sm font-semibold flex items-center gap-2 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add Routine Block</span>
-              </button>
+            {todayStats.total > 0 && (
+              <div className="hidden sm:block text-right shrink-0">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Today
+                </p>
+                <p className="font-clock text-2xl font-bold mt-0.5">
+                  {todayStats.completed}/{todayStats.total}
+                </p>
+                <p className="text-xs text-slate-400">completed</p>
+              </div>
             )}
           </div>
+
+          {nextAlarmInfo && (
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => onRingNow(nextAlarmInfo.alarm)}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white text-sm font-semibold flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
+              >
+                <BellRing className="w-4 h-4" />
+                <span>Ring Next Alarm</span>
+              </button>
+              <button
+                type="button"
+                disabled={preparingId === nextAlarmInfo.alarm.id}
+                onClick={() => onPrepareAudio(nextAlarmInfo.alarm)}
+                className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-sm font-medium flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 disabled:opacity-60"
+              >
+                <Download className="w-4 h-4" />
+                <span>
+                  {preparingId === nextAlarmInfo.alarm.id
+                    ? 'Generating Audio...'
+                    : nextAlarmInfo.alarm.cachedAudioUrl
+                      ? 'Refresh Voice Audio'
+                      : 'Generate AI Audio'}
+                </span>
+              </button>
+            </div>
+          )}
         </div>
 
-        {/* Auntie Daily Routine Companion Card */}
+        {/* Companion Card */}
         <div className="lg:col-span-5 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-6 flex flex-col justify-between gap-4">
           <div className="flex items-center gap-4">
             <img
@@ -345,38 +323,53 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
               className="w-16 h-16 rounded-2xl object-cover border border-slate-200 dark:border-slate-700 shrink-0"
             />
             <div className="min-w-0">
-              <h2 className="font-display text-lg font-semibold">
-                {user.fullName}&apos;s Daily Routine
-              </h2>
+              <h1 className="font-display text-lg font-semibold truncate">
+                {isGuest ? 'Custom Voice Alarms' : `${user.fullName}'s Custom Alarms`}
+              </h1>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Single locked Auntie voice · Triggers on actual phone time
+                English &amp; தமிழ் · Each alarm speaks your exact message
               </p>
             </div>
           </div>
 
           <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-            {nextAlarmInfo?.alarm.cachedDialogueText
-              ? `“${nextAlarmInfo.alarm.cachedDialogueText}”`
-              : 'Every routine block from wake-up to bedtime stays synced to your phone clock. Pre-cache WAV audio so Auntie speaks even offline.'}
+            {nextAlarmInfo?.alarm.spokenScript ||
+            nextAlarmInfo?.alarm.cachedDialogueText
+              ? `“${nextAlarmInfo.alarm.spokenScript || nextAlarmInfo.alarm.cachedDialogueText}”`
+              : isGuest
+                ? 'You are using Smart Alarm without signing in. Every custom alarm reads your message clearly with no name mentioned.'
+                : `Every alarm you type is extracted by AI and spoken directly to ${user.fullName} in your chosen language.`}
           </p>
 
-          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800 gap-2">
             <span>
-              {alarms.filter((a) => a.isEnabled).length} active routine blocks
+              {alarms.filter((a) => a.isEnabled).length} active{' '}
+              {alarms.filter((a) => a.isEnabled).length === 1 ? 'alarm' : 'alarms'}
             </span>
-            <button
-              type="button"
-              onClick={onLoadStarterRoutine}
-              className="text-amber-700 dark:text-amber-400 font-medium hover:underline flex items-center gap-1"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Add Full-Day Presets</span>
-            </button>
+            {isGuest && (
+              <button
+                type="button"
+                onClick={onSignInPrompt}
+                className="text-amber-700 dark:text-amber-400 font-semibold hover:underline flex items-center gap-1"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>Sign in to hear your name</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
 
-      {/* Schedule Filter + Add Button */}
+      {/* Primary Custom AI Voice Alarm Composer */}
+      <CustomAlarmComposer
+        user={user}
+        defaultLanguage={defaultLanguage}
+        defaultMode={defaultMode}
+        onExtract={onExtractAlarm}
+        onCreateFromDraft={onCreateFromDraft}
+      />
+
+      {/* Saved Custom Alarms List */}
       <section className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-xl overflow-x-auto max-w-full">
@@ -389,7 +382,7 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
               }`}
             >
-              All Days
+              All Days ({alarms.length})
             </button>
             {DAY_LABELS.map((day, idx) => (
               <button
@@ -411,31 +404,34 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
           <button
             type="button"
             onClick={onNewAlarm}
-            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] text-white text-sm font-medium flex items-center gap-2 whitespace-nowrap shrink-0"
+            className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-medium flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Routine Block</span>
+            <span>Manual Alarm</span>
           </button>
         </div>
 
-        {/* Chronological Daily Routine Timeline */}
         {filteredAlarms.length === 0 ? (
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-2.5">
             <Bell className="w-8 h-8 text-slate-400 mx-auto" />
             <h3 className="font-display text-lg font-semibold">
-              No routine blocks scheduled for this day
+              No custom alarms yet
             </h3>
             <p className="text-sm text-slate-500 max-w-md mx-auto">
-              Add a custom routine block or load the full dawn-to-night daily routine template.
+              Type any reminder in English or Tamil above to create your first custom AI voice alarm.
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {filteredAlarms.map((alarm) => {
               const doneToday = Boolean(alarm.completedDates?.includes(todayKey));
-              const statusLabel = getRoutineStatusLabel(alarm);
-              const categoryLabel =
-                ROUTINE_CATEGORY_LABELS[alarm.routineCategory || 'wake_up'];
+              const hasAiWav = Boolean(
+                alarm.cachedAudioUrl && alarm.cachedAudioUrl.startsWith('/api/audio/')
+              );
+              const spokenPreview =
+                alarm.spokenScript ||
+                alarm.cachedDialogueText ||
+                alarm.customContext;
 
               return (
                 <article
@@ -449,7 +445,7 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
                   }`}
                 >
                   <div className="flex items-start justify-between gap-4">
-                    <div>
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                         <span className="font-clock text-2xl sm:text-3xl font-bold tracking-tight">
                           {formatDisplayTime(alarm.timeHhmm, use24Hour)}
@@ -460,30 +456,19 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
                       </div>
 
                       <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                        {categoryLabel} · {alarm.durationMinutes || 30}m ·{' '}
-                        <span
-                          className={
-                            doneToday
-                              ? 'text-emerald-700 dark:text-emerald-400 font-medium'
-                              : statusLabel === 'Active window now'
-                                ? 'text-amber-700 dark:text-amber-400 font-medium'
-                                : ''
-                          }
-                        >
-                          {statusLabel}
-                        </span>
+                        {alarm.daysOfWeek.length === 7
+                          ? 'Every day'
+                          : alarm.daysOfWeek.map((d) => DAY_LABELS[d]).join(', ')}{' '}
+                        · {LANG_NAMES[alarm.language]} ·{' '}
+                        {MODE_NAMES[alarm.personalityMode]}
                       </p>
 
-                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                        {alarm.daysOfWeek.map((d) => DAY_LABELS[d]).join(', ')} ·{' '}
-                        {LANG_NAMES[alarm.language]} ·{' '}
-                        {MODE_NAMES[alarm.personalityMode]} ·{' '}
-                        {CHALLENGE_NAMES[alarm.challengeType]}
-                        {alarm.cachedAudioAssetId ? ' · WAV cached' : ''}
+                      <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">
+                        {hasAiWav ? 'AI WAV ready' : 'Custom voice speech'}
+                        {doneToday ? ' · Done today' : ''}
                       </p>
                     </div>
 
-                    {/* Accessible >= 44px Switch */}
                     <button
                       type="button"
                       role="switch"
@@ -504,9 +489,9 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
                     </button>
                   </div>
 
-                  {alarm.customContext && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-                      Auntie cue: {alarm.customContext}
+                  {spokenPreview && (
+                    <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950/70 rounded-xl px-3.5 py-2.5 border border-slate-100 dark:border-slate-800 leading-relaxed">
+                      “{spokenPreview}”
                     </p>
                   )}
 
@@ -522,13 +507,13 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
                         }`}
                       >
                         <Check className="w-3.5 h-3.5" />
-                        <span>{doneToday ? 'Done Today' : 'Mark Done'}</span>
+                        <span>{doneToday ? 'Done' : 'Mark Done'}</span>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => onRingNow(alarm)}
-                        className="min-h-[40px] px-3 rounded-lg text-xs font-medium text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 flex items-center gap-1.5 whitespace-nowrap"
+                        className="min-h-[40px] px-3 rounded-lg text-xs font-semibold text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 flex items-center gap-1.5 whitespace-nowrap"
                       >
                         <BellRing className="w-3.5 h-3.5" />
                         <span>Ring</span>
@@ -543,10 +528,8 @@ export const AlarmDashboard: React.FC<AlarmDashboardProps> = ({
                         <Volume2 className="w-3.5 h-3.5" />
                         <span>
                           {preparingId === alarm.id
-                            ? 'Caching...'
-                            : alarm.cachedAudioAssetId
-                              ? 'Refresh WAV'
-                              : 'Cache WAV'}
+                            ? 'Updating...'
+                            : 'Refresh Audio'}
                         </span>
                       </button>
                     </div>

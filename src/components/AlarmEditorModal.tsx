@@ -37,6 +37,13 @@ const DAYS = [
   { idx: 0, short: 'S' },
 ];
 
+const TAMIL_SCRIPT_REGEX = /[\u0B80-\u0BFF]/;
+
+function getDefaultTime(): string {
+  const next = new Date(Date.now() + 5 * 60_000);
+  return `${String(next.getHours()).padStart(2, '0')}:${String(next.getMinutes()).padStart(2, '0')}`;
+}
+
 export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
   initialAlarm,
   defaultLanguage,
@@ -44,22 +51,27 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
   onClose,
   onSave,
 }) => {
-  const [label, setLabel] = useState(
-    initialAlarm?.label || 'Morning Wake-Up & Warm Water'
+  const initialLang: SupportedLanguage =
+    initialAlarm?.language ||
+    (defaultLanguage === 'tamil' ? 'tamil' : 'english');
+
+  const [label, setLabel] = useState(initialAlarm?.label || '');
+  const [customContext, setCustomContext] = useState(
+    initialAlarm?.customContext || ''
+  );
+  const [spokenScript, setSpokenScript] = useState(
+    initialAlarm?.spokenScript || initialAlarm?.cachedDialogueText || ''
   );
   const [routineCategory, setRoutineCategory] = useState<RoutineCategory>(
-    initialAlarm?.routineCategory || 'wake_up'
+    initialAlarm?.routineCategory || 'focus_work'
   );
-  const [durationMinutes, setDurationMinutes] = useState(
-    initialAlarm?.durationMinutes || 30
+  const [timeHhmm, setTimeHhmm] = useState(
+    initialAlarm?.timeHhmm || getDefaultTime()
   );
-  const [timeHhmm, setTimeHhmm] = useState(initialAlarm?.timeHhmm || '06:30');
   const [daysOfWeek, setDaysOfWeek] = useState<number[]>(
     initialAlarm?.daysOfWeek || [0, 1, 2, 3, 4, 5, 6]
   );
-  const [language, setLanguage] = useState<SupportedLanguage>(
-    initialAlarm?.language || defaultLanguage
-  );
+  const [language, setLanguage] = useState<SupportedLanguage>(initialLang);
   const [personalityMode, setPersonalityMode] = useState<PersonalityMode>(
     initialAlarm?.personalityMode || defaultMode
   );
@@ -67,17 +79,17 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
     initialAlarm?.challengeType || 'speak_phrase'
   );
   const [challengeTarget, setChallengeTarget] = useState(
-    initialAlarm?.challengeTarget || 'I am awake and ready for my routine'
+    initialAlarm?.challengeTarget || 'I am awake and ready'
   );
   const [snoozeLimit, setSnoozeLimit] = useState(initialAlarm?.snoozeLimit ?? 3);
   const [snoozeMinutes, setSnoozeMinutes] = useState(
     initialAlarm?.snoozeMinutes ?? 5
   );
-  const [customContext, setCustomContext] = useState(
-    initialAlarm?.customContext || ''
-  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  const showLegacyLangOption =
+    initialAlarm?.language === 'tanglish' || initialAlarm?.language === 'hindi';
 
   const toggleDay = (idx: number) => {
     setDaysOfWeek((prev) => {
@@ -88,54 +100,50 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
     });
   };
 
-  const handleCategoryChange = (cat: RoutineCategory) => {
-    setRoutineCategory(cat);
-    if (!initialAlarm) {
-      if (cat === 'wake_up') {
-        setLabel('Morning Wake-Up & Warm Water');
-        setTimeHhmm('06:30');
-        setDurationMinutes(30);
-      } else if (cat === 'meals_water') {
-        setLabel('Lunch & Hydration Break');
-        setTimeHhmm('13:00');
-        setDurationMinutes(45);
-      } else if (cat === 'focus_work') {
-        setLabel('Deep Focus & Study Block');
-        setTimeHhmm('09:00');
-        setDurationMinutes(60);
-      } else if (cat === 'fitness') {
-        setLabel('Evening Walk & Stretch');
-        setTimeHhmm('17:45');
-        setDurationMinutes(40);
-      } else if (cat === 'medication') {
-        setLabel('Vitamins & Medication');
-        setTimeHhmm('08:30');
-        setDurationMinutes(10);
-      } else if (cat === 'wind_down') {
-        setLabel('Night Wind-Down & Phone Off');
-        setTimeHhmm('22:30');
-        setDurationMinutes(20);
-      }
+  const handleContextChange = (val: string) => {
+    setCustomContext(val);
+    if (TAMIL_SCRIPT_REGEX.test(val) && language !== 'tamil') {
+      setLanguage('tamil');
     }
   };
 
   const handleChallengeTypeChange = (next: ChallengeType) => {
     setChallengeType(next);
-    if (next === 'photo_object') setChallengeTarget('Coffee mug or water bottle');
-    else if (next === 'speak_phrase')
-      setChallengeTarget('I am awake and ready for my routine');
+    if (next === 'photo_object') setChallengeTarget('Water bottle or coffee mug');
+    else if (next === 'speak_phrase') setChallengeTarget('I am awake and ready');
     else if (next === 'qr_scan') setChallengeTarget('MORNING-KITCHEN-QR');
-    else setChallengeTarget('15 morning steps');
+    else setChallengeTarget('15 steps');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanContext = customContext.trim();
+    const cleanLabel =
+      label.trim() || cleanContext.slice(0, 56) || 'Custom Alarm';
+    if (!cleanContext && !label.trim()) {
+      setError('Please enter a title or reminder message for this alarm.');
+      return;
+    }
+
     setSaving(true);
     setError('');
     try {
+      const scriptTrimmed = spokenScript.trim();
+      const unchangedScript =
+        initialAlarm &&
+        scriptTrimmed ===
+          (initialAlarm.spokenScript || initialAlarm.cachedDialogueText || '').trim();
+      const coreChanged =
+        initialAlarm &&
+        (initialAlarm.customContext !== cleanContext ||
+          initialAlarm.label !== cleanLabel ||
+          initialAlarm.language !== language ||
+          initialAlarm.personalityMode !== personalityMode ||
+          initialAlarm.timeHhmm !== timeHhmm);
+
       await onSave(
         {
-          label: label.trim(),
+          label: cleanLabel,
           timeHhmm,
           daysOfWeek,
           isEnabled: initialAlarm ? initialAlarm.isEnabled : true,
@@ -144,19 +152,21 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
           personalityMode,
           language,
           challengeType,
-          challengeTarget: challengeTarget.trim() || 'I am awake',
-          customContext: customContext.trim(),
+          challengeTarget: challengeTarget.trim() || 'I am awake and ready',
+          customContext: cleanContext || cleanLabel,
+          spokenScript:
+            unchangedScript && coreChanged
+              ? undefined
+              : scriptTrimmed || undefined,
           routineCategory,
-          durationMinutes,
+          durationMinutes: initialAlarm?.durationMinutes || 30,
           completedDates: initialAlarm?.completedDates || [],
         },
         initialAlarm?.id
       );
       onClose();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Failed to save routine block.'
-      );
+      setError(err instanceof Error ? err.message : 'Failed to save alarm.');
     } finally {
       setSaving(false);
     }
@@ -168,7 +178,7 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
       className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label={initialAlarm ? 'Edit Routine Block' : 'Add Routine Block'}
+      aria-label={initialAlarm ? 'Edit Custom Alarm' : 'New Custom Alarm'}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -178,7 +188,7 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
 
         <div className="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
           <h2 className="font-display text-xl font-semibold">
-            {initialAlarm ? 'Edit Routine Block' : 'New Daily Routine Block'}
+            {initialAlarm ? 'Edit Custom Alarm' : 'New Custom Alarm'}
           </h2>
           <button
             type="button"
@@ -197,42 +207,41 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
             </div>
           )}
 
+          <div>
+            <label className="block text-sm font-medium mb-1.5">
+              What should this alarm remind you?
+            </label>
+            <textarea
+              rows={2}
+              required
+              value={customContext}
+              onChange={(e) => handleContextChange(e.target.value)}
+              placeholder={
+                language === 'tamil'
+                  ? 'எ.கா. மருந்து சாப்பிடவும் தண்ணீர் குடிக்கவும்'
+                  : 'e.g. Call mom and take my evening tablet'
+              }
+              className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium mb-1.5">
-                Routine Category
-              </label>
-              <select
-                value={routineCategory}
-                onChange={(e) =>
-                  handleCategoryChange(e.target.value as RoutineCategory)
-                }
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-              >
-                <option value="wake_up">Morning Wake-Up</option>
-                <option value="meals_water">Meals &amp; Hydration</option>
-                <option value="focus_work">Deep Focus &amp; Study</option>
-                <option value="fitness">Fitness &amp; Walk</option>
-                <option value="medication">Health &amp; Medication</option>
-                <option value="wind_down">Night Wind-Down</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1.5">
-                Routine Label
+                Alarm Title
               </label>
               <input
                 type="text"
-                required
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder="Morning Walk"
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+                placeholder={
+                  language === 'tamil'
+                    ? 'எ.கா. மருந்து நினைவூட்டல்'
+                    : 'e.g. Evening Tablet'
+                }
+                className="w-full min-h-[46px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
               />
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-sm font-medium mb-1.5">
                 Phone Time
@@ -242,20 +251,7 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
                 required
                 value={timeHhmm}
                 onChange={(e) => setTimeHhmm(e.target.value)}
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-clock text-lg font-semibold"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1.5">
-                Block Duration (min)
-              </label>
-              <input
-                type="number"
-                min={5}
-                max={240}
-                value={durationMinutes}
-                onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                className="w-full min-h-[48px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-clock text-sm"
+                className="w-full min-h-[46px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-clock text-lg font-semibold"
               />
             </div>
           </div>
@@ -291,15 +287,19 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
                 onChange={(e) => setLanguage(e.target.value as SupportedLanguage)}
                 className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
               >
-                <option value="tanglish">Tanglish</option>
-                <option value="tamil">Tamil (தமிழ்)</option>
-                <option value="english">Indian English</option>
-                <option value="hindi">Hindi (हिन्दी)</option>
+                <option value="english">English</option>
+                <option value="tamil">தமிழ் (Tamil)</option>
+                {showLegacyLangOption && initialAlarm?.language === 'tanglish' && (
+                  <option value="tanglish">Tanglish</option>
+                )}
+                {showLegacyLangOption && initialAlarm?.language === 'hindi' && (
+                  <option value="hindi">Hindi (हिन्दी)</option>
+                )}
               </select>
             </div>
             <div>
               <label className="block text-sm font-medium mb-1.5">
-                Auntie Personality Mode
+                Voice Tone
               </label>
               <select
                 value={personalityMode}
@@ -316,10 +316,40 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
             </div>
           </div>
 
+          <div>
+            <label className="block text-sm font-medium mb-1.5">
+              Custom Spoken Script (optional)
+            </label>
+            <textarea
+              rows={2}
+              value={spokenScript}
+              onChange={(e) => setSpokenScript(e.target.value)}
+              placeholder="Leave blank to let AI craft the spoken script automatically from your reminder above."
+              className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+            />
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
+              <label className="block text-sm font-medium mb-1.5">Category</label>
+              <select
+                value={routineCategory}
+                onChange={(e) =>
+                  setRoutineCategory(e.target.value as RoutineCategory)
+                }
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              >
+                <option value="focus_work">Task / Work / Study</option>
+                <option value="wake_up">Wake-Up</option>
+                <option value="medication">Medicine / Health</option>
+                <option value="meals_water">Meals &amp; Water</option>
+                <option value="fitness">Walk &amp; Exercise</option>
+                <option value="wind_down">Evening / Sleep</option>
+              </select>
+            </div>
+            <div>
               <label className="block text-sm font-medium mb-1.5">
-                Verification Challenge
+                Dismissal Challenge
               </label>
               <select
                 value={challengeType}
@@ -328,28 +358,16 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
                 }
                 className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
               >
-                <option value="speak_phrase">Speak Wake-Up Phrase</option>
-                <option value="photo_object">Photo of Designated Object</option>
-                <option value="qr_scan">Scan Away-From-Bed QR</option>
-                <option value="movement">Morning Movement Steps</option>
+                <option value="speak_phrase">Speak Phrase</option>
+                <option value="photo_object">Photo of Object</option>
+                <option value="qr_scan">Scan QR Code</option>
+                <option value="movement">Movement Steps</option>
               </select>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium mb-1.5">
-                Challenge Target
-              </label>
-              <input
-                type="text"
-                value={challengeTarget}
-                onChange={(e) => setChallengeTarget(e.target.value)}
-                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-              />
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="sm:col-span-1">
               <label className="block text-sm font-medium mb-1.5">
                 Max Snoozes
               </label>
@@ -362,9 +380,9 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
                 className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-clock text-sm"
               />
             </div>
-            <div>
+            <div className="sm:col-span-1">
               <label className="block text-sm font-medium mb-1.5">
-                Snooze Duration (min)
+                Snooze (min)
               </label>
               <input
                 type="number"
@@ -375,19 +393,17 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
                 className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 font-clock text-sm"
               />
             </div>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-1.5">
-              Custom Routine Context for Auntie
-            </label>
-            <textarea
-              rows={2}
-              value={customContext}
-              onChange={(e) => setCustomContext(e.target.value)}
-              placeholder="e.g. Remind me to drink 500ml water and step away from laptop"
-              className="w-full p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
-            />
+            <div className="sm:col-span-1">
+              <label className="block text-sm font-medium mb-1.5">
+                Challenge Target
+              </label>
+              <input
+                type="text"
+                value={challengeTarget}
+                onChange={(e) => setChallengeTarget(e.target.value)}
+                className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm"
+              />
+            </div>
           </div>
 
           <div className="pt-2 flex items-center justify-end gap-3">
@@ -403,7 +419,7 @@ export const AlarmEditorModal: React.FC<AlarmEditorModalProps> = ({
               disabled={saving}
               className="min-h-[48px] px-6 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white font-semibold text-sm disabled:opacity-60"
             >
-              {saving ? 'Saving...' : 'Save Routine Block'}
+              {saving ? 'Saving...' : 'Save Custom Alarm'}
             </button>
           </div>
         </form>

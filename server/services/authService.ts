@@ -87,7 +87,9 @@ export function createStarterRoutineAlarms(
       language: 'tanglish',
       challengeType: 'speak_phrase',
       challengeTarget: 'I am awake and ready for my morning routine',
-      customContext: `Wake ${fullName} gently for warm water, sunlight, and starting the morning fresh.`,
+      customContext: fullName.trim()
+        ? `Wake ${fullName.trim()} gently for warm water, sunlight, and starting the morning fresh.`
+        : 'Time for warm water, sunlight, and starting the morning fresh.',
       routineCategory: 'wake_up',
       durationMinutes: 30,
       completedDates: [],
@@ -187,7 +189,11 @@ export function createStarterRoutineAlarms(
   ];
 }
 
-export function seedStarterWorkspaceForUser(userId: string, fullName: string): void {
+export function seedStarterWorkspaceForUser(
+  userId: string,
+  _fullName: string,
+  options?: { isGuest?: boolean; preferredLanguage?: 'tamil' | 'english' }
+): void {
   const state = dbStore.getState();
   const now = new Date().toISOString();
 
@@ -195,46 +201,15 @@ export function seedStarterWorkspaceForUser(userId: string, fullName: string): v
     state.userPreferences.push({
       id: crypto.randomUUID(),
       userId,
-      preferredLanguage: 'tanglish',
+      preferredLanguage: options?.preferredLanguage || 'english',
       defaultPersonalityMode: 'caring',
-      dailyRoutineSummary: 'Wake up early for morning walk, filter coffee, and focused deep work before 9:00 AM.',
+      dailyRoutineSummary: '',
       wakeTargetTime: '06:30',
       sleepTargetTime: '22:30',
-      consentAiMemory: true,
+      consentAiMemory: !options?.isGuest,
       consentVoiceRecording: true,
       updatedAt: now,
     });
-  }
-
-  if (!state.userGoals.some((g) => g.userId === userId)) {
-    state.userGoals.push(
-      {
-        id: crypto.randomUUID(),
-        userId,
-        title: '30-minute brisk morning walk & stretch',
-        category: 'health',
-        targetFrequency: 'daily',
-        priority: 1,
-        isActive: true,
-        streakDays: 4,
-        createdAt: now,
-      },
-      {
-        id: crypto.randomUUID(),
-        userId,
-        title: 'Finish 45 minutes of focused study before checking phone',
-        category: 'study',
-        targetFrequency: 'weekdays',
-        priority: 2,
-        isActive: true,
-        streakDays: 2,
-        createdAt: now,
-      }
-    );
-  }
-
-  if (!state.alarms.some((a) => a.userId === userId)) {
-    state.alarms.push(...createStarterRoutineAlarms(userId, fullName));
   }
 
   if (!state.subscriptions.some((s) => s.userId === userId)) {

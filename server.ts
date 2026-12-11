@@ -19,6 +19,7 @@ import {
   verifySessionToken,
 } from './server/services/authService.ts';
 import {
+  extractCustomAlarmWithAI,
   generateAuntieDialogue,
   REASONING_MODEL,
 } from './server/services/aiDialogueService.ts';
@@ -80,6 +81,7 @@ function sanitizeUser(user: UserRecord) {
     id: user.id,
     email: user.email,
     fullName: user.fullName,
+    isGuest: Boolean(user.isGuest),
     role: user.role,
     onboardingCompleted: user.onboardingCompleted,
     createdAt: user.createdAt,
@@ -134,12 +136,13 @@ const AlarmUpsertSchema = z.object({
   personalityMode: z
     .enum(['caring', 'strict', 'funny', 'motivational'])
     .default('caring'),
-  language: z.enum(['tamil', 'english', 'tanglish', 'hindi']).default('tanglish'),
+  language: z.enum(['tamil', 'english', 'tanglish', 'hindi']).default('english'),
   challengeType: z
     .enum(['qr_scan', 'photo_object', 'movement', 'speak_phrase'])
     .default('speak_phrase'),
   challengeTarget: z.string().min(1).max(120).default('I am awake and ready'),
   customContext: z.string().max(300).default(''),
+  spokenScript: z.string().max(600).optional(),
   routineCategory: z
     .enum([
       'wake_up',
@@ -151,6 +154,18 @@ const AlarmUpsertSchema = z.object({
     ])
     .default('wake_up'),
   durationMinutes: z.number().int().min(5).max(240).default(30),
+});
+
+const ExtractAlarmSchema = z.object({
+  prompt: z.string().min(2).max(400),
+  preferredLanguage: z.enum(['tamil', 'english']).optional(),
+  personalityMode: z
+    .enum(['caring', 'strict', 'funny', 'motivational'])
+    .optional(),
+  defaultTimeHhmm: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .optional(),
 });
 
 const VoicePreviewSchema = z.object({
@@ -250,7 +265,7 @@ async function startServer() {
     };
     state.users.push(user);
     dbStore.save();
-    seedStarterWorkspaceForUser(user.id, user.fullName);
+    seedStarterWorkspaceForUser(user.id, user.fullName, { isGuest: false });
     const token = signSessionToken(user);
     return res.status(201).json({ token, user: sanitizeUser(user) });
   });
@@ -269,13 +284,51 @@ async function startServer() {
     return res.json({ token, user: sanitizeUser(user) });
   });
 
+  app.post('/api/auth/guest', rateLimiter(25), (req, res) => {
+    const preferredLanguage =
+      req.body?.preferredLanguage === 'tamil' ? 'tamil' : 'english';
+    const state = dbStore.getState();
+    const guestEmail = 'guest.member@smartalarm.local';
+    let user = state.users.find((u) => u.email === guestEmail);
+    const now = new Date().toISOString();
+    if (!user) {
+      user = {
+        id: crypto.randomUUID(),
+        email: guestEmail,
+        passwordHash: hashPassword(crypto.randomBytes(16).toString('hex')),
+        fullName: '',
+        isGuest: true,
+        role: state.users.length === 0 ? 'admin' : 'user',
+        onboardingCompleted: true,
+        createdAt: now,
+        updatedAt: now,
+      };
+      state.users.push(user);
+      dbStore.save();
+      seedStarterWorkspaceForUser(user.id, '', {
+        isGuest: true,
+        preferredLanguage,
+      });
+    } else if (!user.isGuest || user.fullName !== '') {
+      user.isGuest = true;
+      user.fullName = '';
+      user.updatedAt = now;
+      dbStore.save();
+    }
+    const token = signSessionToken(user);
+    return res.json({ token, user: sanitizeUser(user) });
+  });
+
   app.post('/api/auth/demo', rateLimiter(20), (req, res) => {
     const nameInput =
       typeof req.body?.fullName === 'string' && req.body.fullName.trim()
         ? req.body.fullName.trim().slice(0, 60)
-        : 'Karthik';
+        : '';
+    const isGuest = !nameInput;
     const state = dbStore.getState();
-    const demoEmail = 'demo.member@smartalarm.local';
+    const demoEmail = isGuest
+      ? 'guest.member@smartalarm.local'
+      : 'demo.member@smartalarm.local';
     let user = state.users.find((u) => u.email === demoEmail);
     const now = new Date().toISOString();
     if (!user) {
@@ -284,6 +337,7 @@ async function startServer() {
         email: demoEmail,
         passwordHash: hashPassword(crypto.randomBytes(16).toString('hex')),
         fullName: nameInput,
+        isGuest,
         role: state.users.length === 0 ? 'admin' : 'user',
         onboardingCompleted: true,
         createdAt: now,
@@ -291,7 +345,12 @@ async function startServer() {
       };
       state.users.push(user);
       dbStore.save();
-      seedStarterWorkspaceForUser(user.id, user.fullName);
+      seedStarterWorkspaceForUser(user.id, user.fullName, { isGuest });
+    } else if (isGuest) {
+      user.isGuest = true;
+      user.fullName = '';
+      user.updatedAt = now;
+      dbStore.save();
     }
     const token = signSessionToken(user);
     return res.json({ token, user: sanitizeUser(user) });
@@ -337,7 +396,7 @@ async function startServer() {
       prefs = {
         id: crypto.randomUUID(),
         userId: user.id,
-        preferredLanguage: 'tanglish',
+        preferredLanguage: 'english',
         defaultPersonalityMode: 'caring',
         dailyRoutineSummary: '',
         wakeTargetTime: '06:30',
@@ -451,23 +510,58 @@ async function startServer() {
           : null;
         return {
           ...alarm,
-          cachedDialogueText: dialogue?.dialogueText || null,
-          cachedAudioUrl: audio ? `/api/audio/${audio.id}` : null,
+          cachedDialogueText: dialogue?.dialogueText || alarm.spokenScript || null,
+          cachedAudioUrl:
+            audio && fs.existsSync(audio.storagePath)
+              ? `/api/audio/${audio.id}`
+              : null,
         };
       });
     return res.json({ alarms });
   });
 
+  app.post(
+    '/api/alarms/extract',
+    requireAuth,
+    rateLimiter(30),
+    async (req: AuthedRequest, res) => {
+      const parsed = ExtractAlarmSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res
+          .status(400)
+          .json({ error: 'Please type a short alarm message in English or Tamil.' });
+      }
+      try {
+        const user = req.authUser!;
+        const isGuest = Boolean(user.isGuest) || !user.fullName.trim();
+        const draft = await extractCustomAlarmWithAI({
+          prompt: parsed.data.prompt,
+          preferredLanguage: parsed.data.preferredLanguage,
+          personalityMode: parsed.data.personalityMode,
+          userName: isGuest ? null : user.fullName.trim(),
+          isGuest,
+          defaultTimeHhmm: parsed.data.defaultTimeHhmm,
+        });
+        return res.json({ draft });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Could not extract alarm details.';
+        return res.status(502).json({ error: message });
+      }
+    }
+  );
+
   app.post('/api/alarms', requireAuth, (req: AuthedRequest, res) => {
     const parsed = AlarmUpsertSchema.safeParse(req.body);
     if (!parsed.success) {
-      return res.status(400).json({ error: 'Invalid routine block configuration.' });
+      return res.status(400).json({ error: 'Invalid alarm configuration.' });
     }
     const now = new Date().toISOString();
     const alarm = {
       id: crypto.randomUUID(),
       userId: req.authUser!.id,
       ...parsed.data,
+      spokenScript: parsed.data.spokenScript?.trim() || undefined,
       completedDates: [],
       cachedDialogueId: null,
       cachedAudioAssetId: null,
@@ -476,7 +570,13 @@ async function startServer() {
     };
     dbStore.getState().alarms.push(alarm);
     dbStore.save();
-    return res.status(201).json({ alarm });
+    return res.status(201).json({
+      alarm: {
+        ...alarm,
+        cachedDialogueText: alarm.spokenScript || null,
+        cachedAudioUrl: null,
+      },
+    });
   });
 
   app.post('/api/alarms/starter-routine', requireAuth, (req: AuthedRequest, res) => {
@@ -550,6 +650,12 @@ async function startServer() {
       challengeType: req.body?.challengeType ?? alarm.challengeType,
       challengeTarget: req.body?.challengeTarget ?? alarm.challengeTarget,
       customContext: req.body?.customContext ?? alarm.customContext,
+      spokenScript:
+        req.body?.spokenScript !== undefined
+          ? typeof req.body.spokenScript === 'string' && req.body.spokenScript.trim()
+            ? req.body.spokenScript.trim()
+            : undefined
+          : alarm.spokenScript,
       routineCategory: req.body?.routineCategory ?? alarm.routineCategory ?? 'wake_up',
       durationMinutes: req.body?.durationMinutes ?? alarm.durationMinutes ?? 30,
     });
@@ -559,9 +665,11 @@ async function startServer() {
     }
 
     const invalidated =
+      alarm.timeHhmm !== parsed.data.timeHhmm ||
       alarm.language !== parsed.data.language ||
       alarm.personalityMode !== parsed.data.personalityMode ||
       alarm.customContext !== parsed.data.customContext ||
+      (alarm.spokenScript || '') !== (parsed.data.spokenScript || '') ||
       alarm.label !== parsed.data.label ||
       alarm.routineCategory !== parsed.data.routineCategory;
 
@@ -569,10 +677,26 @@ async function startServer() {
     if (invalidated) {
       alarm.cachedDialogueId = null;
       alarm.cachedAudioAssetId = null;
+      // Clear stale explicit spokenScript if user edited message/time/language/tone without supplying a new script
+      if (
+        req.body?.spokenScript === undefined &&
+        (req.body?.customContext !== undefined ||
+          req.body?.label !== undefined ||
+          req.body?.language !== undefined ||
+          req.body?.personalityMode !== undefined)
+      ) {
+        alarm.spokenScript = undefined;
+      }
     }
     alarm.updatedAt = new Date().toISOString();
     dbStore.save();
-    return res.json({ alarm });
+    return res.json({
+      alarm: {
+        ...alarm,
+        cachedDialogueText: invalidated ? alarm.spokenScript || null : undefined,
+        cachedAudioUrl: invalidated ? null : undefined,
+      },
+    });
   });
 
   app.delete('/api/alarms/:id', requireAuth, (req: AuthedRequest, res) => {
@@ -616,6 +740,7 @@ async function startServer() {
             return res.json({
               dialogue: existingDlg,
               audioUrl: `/api/audio/${existingAsset.id}`,
+              audioMode: 'ai-wav',
               asset: existingAsset,
               cacheHit: true,
             });
@@ -630,11 +755,12 @@ async function startServer() {
           snoozeCount: 0,
           alarmLabel: alarm.label,
           customContext: alarm.customContext,
+          explicitSpokenScript: force ? undefined : alarm.spokenScript,
           currentTimeLabel: alarm.timeHhmm,
           routineCategory: alarm.routineCategory || 'wake_up',
         });
 
-        const { asset, cacheHit } = await synthesizeAuntieSpeech({
+        const { asset, cacheHit, audioMode } = await synthesizeAuntieSpeech({
           userId: req.authUser!.id,
           dialogueId: dialogue.id,
           spokenScript: dialogue.spokenScript,
@@ -644,13 +770,15 @@ async function startServer() {
         });
 
         alarm.cachedDialogueId = dialogue.id;
-        alarm.cachedAudioAssetId = asset.id;
+        alarm.cachedAudioAssetId = asset ? asset.id : null;
+        alarm.spokenScript = dialogue.spokenScript;
         alarm.updatedAt = new Date().toISOString();
         dbStore.save();
 
         return res.json({
           dialogue,
-          audioUrl: `/api/audio/${asset.id}`,
+          audioUrl: asset ? `/api/audio/${asset.id}` : null,
+          audioMode,
           asset,
           cacheHit,
         });
@@ -752,7 +880,7 @@ async function startServer() {
           routineCategory: parsed.data.routineCategory,
         });
 
-        const { asset, cacheHit } = await synthesizeAuntieSpeech({
+        const { asset, cacheHit, audioMode } = await synthesizeAuntieSpeech({
           userId: req.authUser!.id,
           dialogueId: dialogue.id,
           spokenScript: dialogue.spokenScript,
@@ -763,7 +891,8 @@ async function startServer() {
 
         return res.json({
           dialogue,
-          audioUrl: `/api/audio/${asset.id}`,
+          audioUrl: asset ? `/api/audio/${asset.id}` : null,
+          audioMode,
           asset,
           cacheHit,
           voiceConfig: dbStore.getActiveVoiceConfig(),
@@ -866,7 +995,7 @@ async function startServer() {
         );
 
         session.snoozeCount += 1;
-        const language = alarm?.language || prefs?.preferredLanguage || 'tanglish';
+        const language = alarm?.language || prefs?.preferredLanguage || 'english';
         const mode =
           session.snoozeCount >= 2
             ? 'strict'
@@ -878,11 +1007,12 @@ async function startServer() {
           language,
           personalityMode: mode,
           snoozeCount: session.snoozeCount,
-          alarmLabel: alarm?.label || 'Morning Alarm',
+          alarmLabel: alarm?.label || 'Custom Alarm',
           customContext: alarm?.customContext,
+          currentTimeLabel: alarm?.timeHhmm,
         });
 
-        const { asset } = await synthesizeAuntieSpeech({
+        const { asset, audioMode } = await synthesizeAuntieSpeech({
           userId: req.authUser!.id,
           dialogueId: dialogue.id,
           spokenScript: dialogue.spokenScript,
@@ -898,7 +1028,7 @@ async function startServer() {
           alarmId: alarm?.id || null,
           snoozeNumber: session.snoozeCount,
           auntieReactionText: dialogue.dialogueText,
-          audioAssetId: asset.id,
+          audioAssetId: asset ? asset.id : null,
           snoozedAt: new Date().toISOString(),
         });
 
@@ -910,13 +1040,17 @@ async function startServer() {
             session.snoozeCount >= c.notifyAfterSnoozes
         );
 
+        const displayName = req.authUser!.isGuest || !req.authUser!.fullName.trim()
+          ? 'Guest user'
+          : req.authUser!.fullName.trim();
+
         for (const contact of triggeredContacts) {
           state.notificationHistory.push({
             id: crypto.randomUUID(),
             userId: req.authUser!.id,
             contactId: contact.id,
             channel: 'whatsapp',
-            messageBody: `Accountability Alert: ${req.authUser!.fullName} has snoozed "${alarm?.label || 'Morning Alarm'}" ${session.snoozeCount} times.`,
+            messageBody: `Accountability Alert: ${displayName} has snoozed "${alarm?.label || 'Custom Alarm'}" ${session.snoozeCount} times.`,
             deliveryStatus: 'queued',
             createdAt: new Date().toISOString(),
           });
@@ -926,7 +1060,8 @@ async function startServer() {
         return res.json({
           session,
           dialogue,
-          audioUrl: `/api/audio/${asset.id}`,
+          audioUrl: asset ? `/api/audio/${asset.id}` : null,
+          audioMode,
           accountabilityAlertsQueued: triggeredContacts.length,
         });
       } catch (err) {

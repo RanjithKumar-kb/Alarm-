@@ -1,5 +1,5 @@
-// Shared Web Audio unlock & fallback playback engine for reliable alarm ringing
-// across desktop, mobile Safari/Chrome, and embedded iframe previews.
+// Shared Web Audio unlock & custom speech playback engine for reliable alarm ringing
+// across desktop, mobile Safari/Chrome, Capacitor Android APK, and iframe previews.
 
 let sharedAudioCtx: AudioContext | null = null;
 
@@ -48,7 +48,6 @@ export async function unlockAudioEngine(): Promise<boolean> {
         ]);
       }
       if (ctx.state === 'running') {
-        // 1-sample silent tick unlocks Web Audio on iOS Safari & Chrome autoplay policies
         const buffer = ctx.createBuffer(1, 1, 22050);
         const source = ctx.createBufferSource();
         source.buffer = buffer;
@@ -69,8 +68,8 @@ export async function unlockAudioEngine(): Promise<boolean> {
 }
 
 /**
- * Plays a gentle two-note morning chime via the shared AudioContext.
- * Used as an immediate audible cue while Auntie's WAV is loading or if voice failed.
+ * Plays a gentle two-note chime via the shared AudioContext.
+ * Used as a soft alert pulse before/between custom alarm voice repeats.
  */
 export function playMorningChime(): boolean {
   try {
@@ -151,40 +150,85 @@ export async function playWavViaWebAudio(
   };
 }
 
+function getLangTag(
+  text: string,
+  language: 'tamil' | 'english' | 'tanglish' | 'hindi'
+): string {
+  if (/[\u0B80-\u0BFF]/.test(text) || language === 'tamil') {
+    return 'ta-IN';
+  }
+  if (/[\u0900-\u097F]/.test(text) || language === 'hindi') {
+    return 'hi-IN';
+  }
+  return 'en-IN';
+}
+
+function pickPreferredVoice(
+  voices: SpeechSynthesisVoice[],
+  langTag: string
+): SpeechSynthesisVoice | undefined {
+  const lowerTag = langTag.toLowerCase();
+  const baseLang = lowerTag.slice(0, 2);
+  const femaleHint = /female|woman|valluvar|pallavi|vani|shruti|neerja|heera|veena|aditi|raveena|sangeeta|lekha|priya|google.*(tamil|india|hindi)|samantha|karen/i;
+
+  const exact = voices.filter((v) => v.lang.toLowerCase() === lowerTag);
+  const byBase = voices.filter((v) => v.lang.toLowerCase().startsWith(baseLang));
+  const india = voices.filter((v) => v.lang.toLowerCase().includes('-in'));
+
+  return (
+    exact.find((v) => femaleHint.test(v.name)) ||
+    exact[0] ||
+    byBase.find((v) => femaleHint.test(v.name)) ||
+    byBase[0] ||
+    india.find((v) => femaleHint.test(v.name)) ||
+    india[0]
+  );
+}
+
+interface AndroidNativeTtsBridge {
+  speak?: (msg: string, lang: string) => void;
+  stop?: () => void;
+}
+
+function getAndroidBridge(): AndroidNativeTtsBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as unknown as { AndroidNativeTts?: AndroidNativeTtsBridge })
+    .AndroidNativeTts;
+}
+
 /**
- * On-device SpeechSynthesis fallback (Android WebView native bridge or Web Speech API)
- * when running standalone/offline on a phone without cached server WAV files.
+ * Speaks the exact custom alarm script using Android WebView native TTS bridge
+ * (inside APK builds) or browser Web Speech API, preferring female ta-IN / en-IN voices.
  */
 export function speakOfflineDialogue(
   text: string,
-  language: 'tamil' | 'english' | 'tanglish' | 'hindi'
+  language: 'tamil' | 'english' | 'tanglish' | 'hindi',
+  options?: { onStart?: () => void; onEnd?: () => void }
 ): { supported: boolean; stop: () => void } {
-  if (typeof window === 'undefined') {
+  const cleanText = text.trim();
+  if (typeof window === 'undefined' || !cleanText) {
     return { supported: false, stop: () => {} };
   }
 
-  const langTag =
-    language === 'tamil'
-      ? 'ta-IN'
-      : language === 'hindi'
-        ? 'hi-IN'
-        : 'en-IN';
-
-  const androidBridge = (
-    window as unknown as {
-      AndroidNativeTts?: {
-        speak?: (msg: string, lang: string) => void;
-        stop?: () => void;
-      };
-    }
-  ).AndroidNativeTts;
+  const langTag = getLangTag(cleanText, language);
+  const androidBridge = getAndroidBridge();
 
   if (androidBridge?.speak) {
+    let cancelled = false;
+    const estMs = Math.max(3600, Math.min(18000, cleanText.length * 95));
     try {
-      androidBridge.speak(text, langTag);
+      options?.onStart?.();
+      androidBridge.speak(cleanText, langTag);
+      const timer = window.setTimeout(() => {
+        if (!cancelled) {
+          options?.onEnd?.();
+        }
+      }, estMs);
       return {
         supported: true,
         stop: () => {
+          cancelled = true;
+          window.clearTimeout(timer);
           try {
             androidBridge.stop?.();
           } catch {
@@ -204,26 +248,77 @@ export function speakOfflineDialogue(
     return { supported: false, stop: () => {} };
   }
 
-  try {
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = langTag;
-    utterance.rate = 0.96;
-    utterance.pitch = 1.0;
+  let stopped = false;
+  let voicesListener: (() => void) | null = null;
+  let retryTimeout: number | null = null;
 
-    const voices = window.speechSynthesis.getVoices();
-    const preferred =
-      voices.find((v) => v.lang.toLowerCase() === langTag.toLowerCase()) ||
-      voices.find((v) => v.lang.toLowerCase().startsWith(langTag.slice(0, 2))) ||
-      voices.find((v) => v.lang.toLowerCase().includes('in'));
-    if (preferred) {
-      utterance.voice = preferred;
+  const speakNow = () => {
+    if (stopped) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(cleanText);
+      utterance.lang = langTag;
+      utterance.rate = 0.94;
+      utterance.pitch = 1.04;
+
+      const voices = window.speechSynthesis.getVoices();
+      const preferred = pickPreferredVoice(voices, langTag);
+      if (preferred) {
+        utterance.voice = preferred;
+      }
+
+      utterance.onstart = () => {
+        if (!stopped) options?.onStart?.();
+      };
+      utterance.onend = () => {
+        if (!stopped) options?.onEnd?.();
+      };
+      utterance.onerror = () => {
+        if (!stopped) options?.onEnd?.();
+      };
+
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      if (!stopped) options?.onEnd?.();
+    }
+  };
+
+  try {
+    const initialVoices = window.speechSynthesis.getVoices();
+    if (initialVoices.length === 0 && 'addEventListener' in window.speechSynthesis) {
+      let triggered = false;
+      const runOnce = () => {
+        if (triggered || stopped) return;
+        triggered = true;
+        if (voicesListener) {
+          window.speechSynthesis.removeEventListener('voiceschanged', voicesListener);
+          voicesListener = null;
+        }
+        if (retryTimeout !== null) {
+          window.clearTimeout(retryTimeout);
+          retryTimeout = null;
+        }
+        speakNow();
+      };
+      voicesListener = runOnce;
+      window.speechSynthesis.addEventListener('voiceschanged', voicesListener);
+      retryTimeout = window.setTimeout(runOnce, 300);
+    } else {
+      speakNow();
     }
 
-    window.speechSynthesis.speak(utterance);
     return {
       supported: true,
       stop: () => {
+        stopped = true;
+        if (voicesListener) {
+          window.speechSynthesis.removeEventListener('voiceschanged', voicesListener);
+          voicesListener = null;
+        }
+        if (retryTimeout !== null) {
+          window.clearTimeout(retryTimeout);
+          retryTimeout = null;
+        }
         try {
           window.speechSynthesis.cancel();
         } catch {
@@ -234,4 +329,82 @@ export function speakOfflineDialogue(
   } catch {
     return { supported: false, stop: () => {} };
   }
+}
+
+/**
+ * Repeats the exact custom spoken message in a loop with a soft morning chime
+ * between cycles until stop() is called.
+ */
+export function startCustomSpeechAlarmLoop(
+  text: string,
+  language: 'tamil' | 'english' | 'tanglish' | 'hindi',
+  onStatus?: (speaking: boolean) => void
+): { supported: boolean; stop: () => void } {
+  let stopped = false;
+  let activeHandle: { supported: boolean; stop: () => void } | null = null;
+  let pauseTimer: number | null = null;
+
+  const scheduleNext = (delayMs: number) => {
+    if (stopped) return;
+    pauseTimer = window.setTimeout(() => {
+      if (stopped) return;
+      playMorningChime();
+      pauseTimer = window.setTimeout(() => {
+        if (!stopped) runCycle();
+      }, 650);
+    }, delayMs);
+  };
+
+  const runCycle = () => {
+    if (stopped) return;
+    activeHandle = speakOfflineDialogue(text, language, {
+      onStart: () => {
+        if (!stopped) onStatus?.(true);
+      },
+      onEnd: () => {
+        if (!stopped) {
+          onStatus?.(false);
+          scheduleNext(2200);
+        }
+      },
+    });
+
+    if (activeHandle.supported) {
+      onStatus?.(true);
+    } else {
+      onStatus?.(false);
+      // Still gently chime if browser exposes no speech synthesis engine
+      pauseTimer = window.setTimeout(() => {
+        if (!stopped) {
+          playMorningChime();
+          scheduleNext(2400);
+        }
+      }, 400);
+    }
+  };
+
+  playMorningChime();
+  const initialSupported = Boolean(
+    getAndroidBridge()?.speak ||
+      (typeof window !== 'undefined' &&
+        'speechSynthesis' in window &&
+        typeof SpeechSynthesisUtterance !== 'undefined')
+  );
+  pauseTimer = window.setTimeout(runCycle, 450);
+
+  return {
+    supported: initialSupported,
+    stop: () => {
+      stopped = true;
+      onStatus?.(false);
+      if (pauseTimer !== null) {
+        window.clearTimeout(pauseTimer);
+        pauseTimer = null;
+      }
+      if (activeHandle) {
+        activeHandle.stop();
+        activeHandle = null;
+      }
+    },
+  };
 }

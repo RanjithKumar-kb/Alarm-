@@ -2,6 +2,7 @@ import type {
   AccountabilityContact,
   AlarmItem,
   AnalyticsSnapshot,
+  ExtractedAlarmDraft,
   GeneratedDialogue,
   PersonalityMode,
   SupportedLanguage,
@@ -176,6 +177,12 @@ export const api = {
       body: JSON.stringify(payload),
     });
   },
+  guestLogin(preferredLanguage?: 'tamil' | 'english') {
+    return apiRequest<{ token: string; user: UserProfile }>('/api/auth/guest', {
+      method: 'POST',
+      body: JSON.stringify({ preferredLanguage }),
+    });
+  },
   demoLogin(fullName?: string) {
     return apiRequest<{ token: string; user: UserProfile }>('/api/auth/demo', {
       method: 'POST',
@@ -228,6 +235,17 @@ export const api = {
   getAlarms() {
     return apiRequest<{ alarms: AlarmItem[] }>('/api/alarms');
   },
+  extractCustomAlarm(payload: {
+    prompt: string;
+    preferredLanguage?: 'tamil' | 'english';
+    personalityMode?: PersonalityMode;
+    defaultTimeHhmm?: string;
+  }) {
+    return apiRequest<{ draft: ExtractedAlarmDraft }>('/api/alarms/extract', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
   createAlarm(
     payload: Omit<
       AlarmItem,
@@ -272,8 +290,9 @@ export const api = {
   prepareAlarmAudio(id: string, forceRegenerate = false) {
     return apiRequest<{
       dialogue: GeneratedDialogue;
-      audioUrl: string;
-      asset?: { id: string; byteSize: number };
+      audioUrl: string | null;
+      audioMode?: 'ai-wav' | 'device-tts';
+      asset?: { id: string; byteSize: number } | null;
       cacheHit: boolean;
     }>(`/api/alarms/${id}/prepare-audio`, {
       method: 'POST',
@@ -318,7 +337,8 @@ export const api = {
   }) {
     return apiRequest<{
       dialogue: GeneratedDialogue;
-      audioUrl: string;
+      audioUrl: string | null;
+      audioMode?: 'ai-wav' | 'device-tts';
       cacheHit: boolean;
       voiceConfig: VoiceConfiguration;
     }>('/api/voice/preview', {
@@ -336,7 +356,8 @@ export const api = {
     return apiRequest<{
       session: WakeupSession;
       dialogue: GeneratedDialogue;
-      audioUrl: string;
+      audioUrl: string | null;
+      audioMode?: 'ai-wav' | 'device-tts';
       accountabilityAlertsQueued: number;
     }>(`/api/sessions/${sessionId}/snooze`, {
       method: 'POST',

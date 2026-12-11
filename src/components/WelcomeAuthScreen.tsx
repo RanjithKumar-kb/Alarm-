@@ -42,13 +42,11 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
 
   // Onboarding state
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [language, setLanguage] = useState<SupportedLanguage>('tanglish');
+  const [language, setLanguage] = useState<SupportedLanguage>('english');
   const [personality, setPersonality] = useState<PersonalityMode>('caring');
-  const [routine, setRoutine] = useState(
-    'Early morning walk, warm filter coffee, and focused work before 9:00 AM.'
-  );
+  const [routine, setRoutine] = useState('');
   const [wakeTarget, setWakeTarget] = useState('06:30');
-  const [goalTitle, setGoalTitle] = useState('Complete 30 minutes of morning exercise');
+  const [goalTitle, setGoalTitle] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -56,12 +54,14 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
   const enterStandaloneOffline = (opts: {
     fullName: string;
     email?: string;
+    isGuest?: boolean;
     onboardingCompleted?: boolean;
   }) => {
     setAuthToken(null);
     createLocalWorkspaceSession({
-      fullName: opts.fullName,
+      fullName: opts.isGuest ? '' : opts.fullName,
       email: opts.email,
+      isGuest: opts.isGuest,
       onboardingCompleted: opts.onboardingCompleted ?? true,
       language,
       personalityMode: personality,
@@ -71,23 +71,24 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
     }
   };
 
-  const handleDemoEnter = async () => {
+  const handleGuestEnter = async () => {
     void unlockAudioEngine();
     setLoading(true);
     setError('');
     try {
-      const res = await api.demoLogin('Karthik');
+      const res = await api.guestLogin(language === 'tamil' ? 'tamil' : 'english');
       setAuthToken(res.token);
       await onAuthenticated(res.user, false);
     } catch (err) {
       if (isApiUnreachableError(err) || !navigator.onLine) {
         enterStandaloneOffline({
-          fullName: 'Karthik',
+          fullName: '',
+          isGuest: true,
           onboardingCompleted: true,
         });
         return;
       }
-      setError(err instanceof Error ? err.message : 'Unable to start demo session.');
+      setError(err instanceof Error ? err.message : 'Unable to open guest mode.');
     } finally {
       setLoading(false);
     }
@@ -111,10 +112,11 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
           return;
         }
         const inferredName =
-          email.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || 'Karthik';
+          email.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || '';
         enterStandaloneOffline({
           fullName: inferredName,
           email: email.trim() || undefined,
+          isGuest: !inferredName,
           onboardingCompleted: true,
         });
         return;
@@ -265,13 +267,13 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
         <section className="lg:col-span-7 flex flex-col justify-between gap-8">
           <div className="space-y-5 max-w-2xl">
             <p className="text-sm font-medium text-amber-700 dark:text-amber-400">
-              Consistent Indian Auntie Voice · Tamil, Tanglish, English &amp; Hindi
+              AI Custom Voice Alarms · English &amp; தமிழ் (Tamil)
             </p>
             <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight leading-[1.12] text-balance">
-              Wake up to someone who actually remembers your goals.
+              Type any reminder. Hear it spoken right on time.
             </h1>
             <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 leading-relaxed max-w-xl">
-              One unmistakable, warm-yet-strict family voice that adapts every morning to your schedule, remembers your excuses, caches audio offline, and verifies you are genuinely out of bed.
+              No preset clutter. Type what you need in English or Tamil, let AI extract the time and custom alarm message, and turn it straight into voice audio synced to your phone clock.
             </p>
           </div>
 
@@ -292,10 +294,10 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
                 />
                 <div className="text-white">
                   <p className="text-sm font-semibold">
-                    “Ezhundhiri kanna, 6:30 aayiduchu! Filter coffee is waiting.”
+                    “It is 7:15 AM now. Friendly reminder to take your morning tablet and call home.”
                   </p>
                   <p className="text-xs text-slate-200 mt-0.5">
-                    Permanent voice identity · Offline WAV ready · Zero repetition
+                    Custom AI extracted audio · English &amp; தமிழ் · Works offline
                   </p>
                 </div>
               </div>
@@ -319,10 +321,10 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
               <div className="space-y-6">
                 <div>
                   <h2 className="font-display text-2xl font-semibold">
-                    Start your morning right
+                    Create your voice alarms
                   </h2>
                   <p className="text-sm text-slate-600 dark:text-slate-400 mt-1.5">
-                    Set up your personal wake-up profile or jump straight into an active workspace to audition the Auntie voice and test challenges.
+                    Sign in so AI mentions your name inside each alarm, or continue without signing in for anonymous alarms with no name called.
                   </p>
                 </div>
 
@@ -335,8 +337,7 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
                     >
                       <WifiOff className="w-4 h-4" />
                       <span>
-                        Open Saved Offline Routine ({offlineSaved.alarms.length}{' '}
-                        blocks)
+                        Open Saved Offline Alarms ({offlineSaved.alarms.length})
                       </span>
                     </button>
                   )}
@@ -344,11 +345,13 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
                   <button
                     type="button"
                     disabled={loading}
-                    onClick={handleDemoEnter}
+                    onClick={handleGuestEnter}
                     className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#D97706] hover:bg-[#B45309] text-white font-semibold text-sm flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
                   >
                     <Sparkles className="w-4 h-4" />
-                    <span>{loading ? 'Preparing workspace...' : 'Open Interactive Workspace'}</span>
+                    <span>
+                      {loading ? 'Opening...' : 'Continue Without Signing In'}
+                    </span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
 
@@ -357,7 +360,7 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
                     onClick={() => setMode('register')}
                     className="w-full min-h-[48px] px-5 py-3 rounded-xl bg-[#1E3A5F] hover:bg-[#162C49] text-white font-medium text-sm transition-colors"
                   >
-                    Register Personal Account
+                    Create Account (AI says your name)
                   </button>
 
                   <button
@@ -372,15 +375,15 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
                 <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-2.5 text-xs text-slate-600 dark:text-slate-400">
                   <p className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Locked single Auntie speaker across all languages &amp; moods</span>
+                    <span>Type reminders naturally in English or தமிழ் (Tamil)</span>
                   </p>
                   <p className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Pre-cached offline WAV audio playback</span>
+                    <span>Every alarm plays custom spoken audio for its own message</span>
                   </p>
                   <p className="flex items-center gap-2">
                     <Check className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Camera, voice, QR &amp; movement wake-up verification</span>
+                    <span>Signed-in users hear their name; guests hear no name</span>
                   </p>
                 </div>
               </div>
@@ -465,7 +468,7 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="e.g. Priya, Karthik, Arjun"
+                      placeholder="Enter your name"
                       className="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
                   </div>
@@ -540,10 +543,8 @@ export const WelcomeAuthScreen: React.FC<WelcomeAuthScreenProps> = ({
                       <div className="grid grid-cols-2 gap-2.5">
                         {(
                           [
-                            ['tanglish', 'Tanglish'],
-                            ['tamil', 'Tamil (தமிழ்)'],
-                            ['english', 'Indian English'],
-                            ['hindi', 'Hindi (हिन्दी)'],
+                            ['english', 'English'],
+                            ['tamil', 'தமிழ் (Tamil)'],
                           ] as const
                         ).map(([val, label]) => (
                           <button

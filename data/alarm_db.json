@@ -9,6 +9,27 @@
       "onboardingCompleted": true,
       "createdAt": "2026-12-10T08:04:31.817Z",
       "updatedAt": "2026-12-10T08:04:31.817Z"
+    },
+    {
+      "id": "54870562-fad6-4996-a506-43b0c0a05cc8",
+      "email": "guest.member@smartalarm.local",
+      "passwordHash": "0fe8c253be3a682e51a4112f8970346d:fc97a70aafa8b5a2413e4a88973608bb82809107c904040dae65142ebc33871481e37588612463e79fd19ea451ddee0ab6dbabaa5d41018893f35585219485c2",
+      "fullName": "",
+      "isGuest": true,
+      "role": "user",
+      "onboardingCompleted": true,
+      "createdAt": "2026-12-11T09:43:03.052Z",
+      "updatedAt": "2026-12-11T09:43:03.052Z"
+    },
+    {
+      "id": "4b1becdf-7576-489a-b8b0-cacf986f09ec",
+      "email": "ananya.verify.1796982185819@example.com",
+      "passwordHash": "bf6d589f791c1eb91e0125b710161e5d:cb3353b035db1097cfaaa485d1aa632451e4e33b7f0f1aa03327868876162f074f59e60130a444e2aaa2447e0932237ce010655a4b42bfc4f60970d9f2359e60",
+      "fullName": "Ananya",
+      "role": "user",
+      "onboardingCompleted": false,
+      "createdAt": "2026-12-11T09:43:05.822Z",
+      "updatedAt": "2026-12-11T09:43:05.822Z"
     }
   ],
   "userPreferences": [
@@ -23,6 +44,30 @@
       "consentAiMemory": true,
       "consentVoiceRecording": true,
       "updatedAt": "2026-12-10T08:04:31.907Z"
+    },
+    {
+      "id": "83333b67-a28f-400e-84ab-261784e81261",
+      "userId": "54870562-fad6-4996-a506-43b0c0a05cc8",
+      "preferredLanguage": "english",
+      "defaultPersonalityMode": "caring",
+      "dailyRoutineSummary": "",
+      "wakeTargetTime": "06:30",
+      "sleepTargetTime": "22:30",
+      "consentAiMemory": false,
+      "consentVoiceRecording": true,
+      "updatedAt": "2026-12-11T09:43:03.121Z"
+    },
+    {
+      "id": "c32f10cb-87bd-49e4-8efb-b7da8504c0fb",
+      "userId": "4b1becdf-7576-489a-b8b0-cacf986f09ec",
+      "preferredLanguage": "english",
+      "defaultPersonalityMode": "caring",
+      "dailyRoutineSummary": "",
+      "wakeTargetTime": "06:30",
+      "sleepTargetTime": "22:30",
+      "consentAiMemory": true,
+      "consentVoiceRecording": true,
+      "updatedAt": "2026-12-11T09:43:05.903Z"
     }
   ],
   "userGoals": [
@@ -197,6 +242,37 @@
       "cachedAudioAssetId": null,
       "createdAt": "2026-12-10T08:04:31.907Z",
       "updatedAt": "2026-12-10T08:05:32.798Z"
+    },
+    {
+      "id": "02dd4a3f-9e53-478e-b45c-577ba6d91627",
+      "userId": "4b1becdf-7576-489a-b8b0-cacf986f09ec",
+      "label": "Lock Front Gate",
+      "timeHhmm": "21:00",
+      "daysOfWeek": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ],
+      "isEnabled": true,
+      "snoozeLimit": 3,
+      "snoozeMinutes": 5,
+      "personalityMode": "caring",
+      "language": "english",
+      "challengeType": "speak_phrase",
+      "challengeTarget": "I am awake and ready",
+      "customContext": "Lock the front gate",
+      "spokenScript": "Hey Ananya, just a gentle reminder to please go lock the front gate now so we can stay safe and sound for the night.",
+      "routineCategory": "wind_down",
+      "durationMinutes": 30,
+      "completedDates": [],
+      "cachedDialogueId": "d022ba57-633d-4619-b1ef-7099ae5da9c0",
+      "cachedAudioAssetId": "d8b5762e-9998-428f-b635-a0dbddf3c454",
+      "createdAt": "2026-12-11T09:43:07.088Z",
+      "updatedAt": "2026-12-11T09:43:10.993Z"
     }
   ],
   "voiceConfiguration": [
@@ -423,6 +499,24 @@
       "reasoningModel": "local-auntie-fallback",
       "dialogueHash": "a712540a8f5debb5246141128f7626633fcae7cd4a82f3b99104d38372d3069f",
       "createdAt": "2026-12-10T11:13:39.458Z"
+    },
+    {
+      "id": "d022ba57-633d-4619-b1ef-7099ae5da9c0",
+      "userId": "4b1becdf-7576-489a-b8b0-cacf986f09ec",
+      "alarmId": "02dd4a3f-9e53-478e-b45c-577ba6d91627",
+      "language": "english",
+      "personalityMode": "caring",
+      "snoozeCount": 0,
+      "dialogueText": "Hey Ananya, just a gentle reminder to please go lock the front gate now so we can stay safe and sound for the night.",
+      "spokenScript": "Hey Ananya, just a gentle reminder to please go lock the front gate now so we can stay safe and sound for the night.",
+      "emotionalCues": [
+        "caring",
+        "custom-alarm"
+      ],
+      "referencedGoal": "Lock the front gate",
+      "reasoningModel": "custom-script",
+      "dialogueHash": "750435d68cacc8b82c20a6c39736b2518b5e47c2bde202f93865d998213b7846",
+      "createdAt": "2026-12-11T09:43:07.097Z"
     }
   ],
   "audioAssets": [
@@ -530,6 +624,21 @@
       "byteSize": 789680,
       "storagePath": "/app/applet/data/audio_cache/4a3e2fa07b6f385a7bfddef334c62a9ef0f6e6bd616fbae7b149e42ade9c22b4.wav",
       "createdAt": "2026-12-10T08:10:34.775Z"
+    },
+    {
+      "id": "d8b5762e-9998-428f-b635-a0dbddf3c454",
+      "userId": "4b1becdf-7576-489a-b8b0-cacf986f09ec",
+      "dialogueId": "d022ba57-633d-4619-b1ef-7099ae5da9c0",
+      "voiceConfigVersion": "1.0.0",
+      "provider": "gemini-tts",
+      "modelId": "gemini-3.8-flash-tts",
+      "speakerId": "Kore",
+      "languageCode": "en-IN",
+      "cacheKey": "5dd6aa6bcbb7b20c2909583dbf64a0743dc464717221057224e0d16265eb54a5",
+      "mimeType": "audio/wav",
+      "byteSize": 368720,
+      "storagePath": "/app/applet/data/audio_cache/5dd6aa6bcbb7b20c2909583dbf64a0743dc464717221057224e0d16265eb54a5.wav",
+      "createdAt": "2026-12-11T09:43:10.992Z"
     }
   ],
   "wakeupSessions": [
@@ -708,6 +817,20 @@
     {
       "id": "9d563096-d035-4ae9-87c4-e89a0b9a14b7",
       "userId": "6b26f1a5-7c8f-4d08-ac35-75e1069e4b39",
+      "planTier": "standard",
+      "status": "active",
+      "renewsAt": null
+    },
+    {
+      "id": "e262aba8-8711-4617-bb17-6d100e881da2",
+      "userId": "54870562-fad6-4996-a506-43b0c0a05cc8",
+      "planTier": "standard",
+      "status": "active",
+      "renewsAt": null
+    },
+    {
+      "id": "ee9eea43-dce7-425f-8018-705312552c77",
+      "userId": "4b1becdf-7576-489a-b8b0-cacf986f09ec",
       "planTier": "standard",
       "status": "active",
       "renewsAt": null

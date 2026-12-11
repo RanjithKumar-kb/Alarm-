@@ -99,7 +99,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div>
               <h1 className="font-display text-2xl font-semibold">Settings</h1>
               <p className="text-sm text-slate-500">
-                {user.fullName} · {user.email}
+                {user.isGuest || !user.fullName.trim()
+                  ? 'Guest (no name called in alarms)'
+                  : `${user.fullName} · ${user.email}`}
               </p>
             </div>
             <button
@@ -108,7 +110,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="min-h-[44px] px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-medium flex items-center gap-2 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               <LogOut className="w-4 h-4" />
-              <span>Sign Out</span>
+              <span>{user.isGuest ? 'Sign In' : 'Sign Out'}</span>
             </button>
           </div>
 

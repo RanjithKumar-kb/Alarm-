@@ -13,6 +13,7 @@ export interface UserProfile {
   id: string;
   email: string;
   fullName: string;
+  isGuest?: boolean;
   role: 'user' | 'admin';
   onboardingCompleted: boolean;
   createdAt: string;
@@ -57,6 +58,7 @@ export interface AlarmItem {
   challengeType: ChallengeType;
   challengeTarget: string;
   customContext: string;
+  spokenScript?: string | null;
   routineCategory?: RoutineCategory;
   durationMinutes?: number;
   completedDates?: string[];
@@ -66,6 +68,18 @@ export interface AlarmItem {
   cachedAudioUrl?: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ExtractedAlarmDraft {
+  label: string;
+  customMessage: string;
+  timeHhmm: string;
+  daysOfWeek: number[];
+  language: 'tamil' | 'english';
+  personalityMode: PersonalityMode;
+  routineCategory: RoutineCategory;
+  spokenAlarmMessage: string;
+  extractedBy: 'ai' | 'local';
 }
 
 export interface VoiceConfiguration {

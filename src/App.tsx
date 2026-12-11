@@ -17,10 +17,9 @@ import {
   setAuthToken,
 } from './lib/api';
 import {
-  buildLocalAuntieCue,
+  buildLocalCustomAlarmCue,
   clearQueuedOfflineActions,
-  createLocalStarterAlarms,
-  getBundledAuntieAudioUrl,
+  extractCustomAlarmLocally,
   loadOfflineWorkspace,
   queueOfflineCheckIn,
   saveOfflineWorkspace,
@@ -35,6 +34,8 @@ import type {
   AccountabilityContact,
   AlarmItem,
   AnalyticsSnapshot,
+  ExtractedAlarmDraft,
+  PersonalityMode,
   UserGoal,
   UserPreferences,
   UserProfile,
@@ -208,16 +209,19 @@ export default function App() {
       try {
         const res = await api.prepareAlarmAudio(uncached.id, false);
         if (cancelled) return;
-        const blobUrl = await fetchAndCacheAudioBlobUrl(res.audioUrl);
-        URL.revokeObjectURL(blobUrl);
+        if (res.audioUrl && res.audioUrl.startsWith('/api/audio/')) {
+          const blobUrl = await fetchAndCacheAudioBlobUrl(res.audioUrl);
+          URL.revokeObjectURL(blobUrl);
+        }
         setAlarms((prev) =>
           prev.map((a) =>
             a.id === uncached.id
               ? {
                   ...a,
+                  spokenScript: res.dialogue.spokenScript,
                   cachedDialogueId: res.dialogue.id,
                   cachedDialogueText: res.dialogue.dialogueText,
-                  cachedAudioAssetId: res.asset?.id ?? a.cachedAudioAssetId,
+                  cachedAudioAssetId: res.asset?.id ?? null,
                   cachedAudioUrl: res.audioUrl,
                 }
               : a
@@ -329,6 +333,117 @@ export default function App() {
   const isLocalSession = () =>
     !getAuthToken() || (typeof navigator !== 'undefined' && !navigator.onLine);
 
+  const handleExtractAlarm = async (payload: {
+    prompt: string;
+    preferredLanguage: 'tamil' | 'english';
+    personalityMode: PersonalityMode;
+  }): Promise<ExtractedAlarmDraft> => {
+    const isGuest = Boolean(user?.isGuest) || !user?.fullName?.trim();
+    const nowPlus = new Date(Date.now() + 5 * 60_000);
+    const defaultTimeHhmm = `${String(nowPlus.getHours()).padStart(2, '0')}:${String(
+      nowPlus.getMinutes()
+    ).padStart(2, '0')}`;
+
+    const runLocal = () =>
+      extractCustomAlarmLocally({
+        prompt: payload.prompt,
+        preferredLanguage: payload.preferredLanguage,
+        personalityMode: payload.personalityMode,
+        userName: isGuest ? null : user?.fullName?.trim() || null,
+        isGuest,
+        defaultTimeHhmm,
+      });
+
+    if (isLocalSession()) {
+      return runLocal();
+    }
+
+    try {
+      const res = await api.extractCustomAlarm({
+        ...payload,
+        defaultTimeHhmm,
+      });
+      return res.draft;
+    } catch (err) {
+      if (isApiUnreachableError(err)) {
+        return runLocal();
+      }
+      return runLocal();
+    }
+  };
+
+  const handleCreateFromDraft = async (draft: ExtractedAlarmDraft) => {
+    void unlockAudioEngine();
+    const alarmPayload = {
+      label: draft.label.trim() || draft.customMessage.slice(0, 56),
+      timeHhmm: draft.timeHhmm,
+      daysOfWeek: draft.daysOfWeek.length > 0 ? draft.daysOfWeek : [0, 1, 2, 3, 4, 5, 6],
+      isEnabled: true,
+      snoozeLimit: 3,
+      snoozeMinutes: 5,
+      personalityMode: draft.personalityMode,
+      language: draft.language,
+      challengeType: 'speak_phrase' as const,
+      challengeTarget:
+        draft.language === 'tamil'
+          ? 'நான் விழித்துவிட்டேன்'
+          : 'I am awake and ready',
+      customContext: draft.customMessage.trim(),
+      spokenScript: draft.spokenAlarmMessage.trim(),
+      routineCategory: draft.routineCategory,
+      durationMinutes: 15,
+      completedDates: [] as string[],
+    };
+
+    const insertLocally = () => {
+      const now = new Date().toISOString();
+      const created: AlarmItem = {
+        id: `local-alarm-${Date.now()}`,
+        userId: user?.id || 'local-user',
+        ...alarmPayload,
+        cachedDialogueId: null,
+        cachedAudioAssetId: null,
+        cachedDialogueText: alarmPayload.spokenScript,
+        cachedAudioUrl: null,
+        createdAt: now,
+        updatedAt: now,
+      };
+      setAlarms((prev) => [...prev, created]);
+      updateOfflineAlarms((prev) => [...prev, created]);
+    };
+
+    if (isLocalSession()) {
+      insertLocally();
+      return;
+    }
+
+    try {
+      const createdRes = await api.createAlarm(alarmPayload);
+      const createdId = createdRes.alarm.id;
+      prewarmedIdsRef.current.add(createdId);
+      setAlarms((prev) => [...prev, createdRes.alarm]);
+      setPreparingId(createdId);
+      try {
+        const prepared = await api.prepareAlarmAudio(createdId, false);
+        if (prepared.audioUrl && prepared.audioUrl.startsWith('/api/audio/')) {
+          const blobUrl = await fetchAndCacheAudioBlobUrl(prepared.audioUrl);
+          URL.revokeObjectURL(blobUrl);
+        }
+      } catch {
+        // Keeps the extracted spokenScript ready for on-device speech playback
+      } finally {
+        setPreparingId(null);
+      }
+      await loadWorkspace();
+    } catch (err) {
+      if (isApiUnreachableError(err)) {
+        insertLocally();
+        return;
+      }
+      throw err;
+    }
+  };
+
   const handleSaveAlarm = async (
     payload: Omit<
       AlarmItem,
@@ -341,20 +456,19 @@ export default function App() {
     >,
     existingId?: string
   ) => {
+    const isGuest = Boolean(user?.isGuest) || !user?.fullName?.trim();
     const saveLocally = () => {
       const now = new Date().toISOString();
-      const cue = buildLocalAuntieCue({
-        userName: user?.fullName || 'kanna',
-        label: payload.label,
-        timeHhmm: payload.timeHhmm,
-        language: payload.language,
-        personalityMode: payload.personalityMode,
-        routineCategory: payload.routineCategory,
-      });
-      const bundledAudio = getBundledAuntieAudioUrl({
-        routineCategory: payload.routineCategory,
-        language: payload.language,
-      });
+      const cue =
+        payload.spokenScript?.trim() ||
+        buildLocalCustomAlarmCue({
+          customMessage: payload.customContext || payload.label,
+          timeHhmm: payload.timeHhmm,
+          language: payload.language,
+          personalityMode: payload.personalityMode,
+          userName: isGuest ? null : user?.fullName?.trim() || null,
+          isGuest,
+        });
       if (existingId) {
         const applyUpdate = (list: AlarmItem[]) =>
           list.map((a) =>
@@ -362,9 +476,11 @@ export default function App() {
               ? {
                   ...a,
                   ...payload,
+                  spokenScript: cue,
+                  cachedDialogueId: null,
                   cachedDialogueText: cue,
-                  cachedAudioUrl: a.cachedAudioUrl || bundledAudio,
-                  cachedAudioAssetId: a.cachedAudioAssetId || 'bundled-auntie',
+                  cachedAudioAssetId: null,
+                  cachedAudioUrl: null,
                   updatedAt: now,
                 }
               : a
@@ -376,10 +492,11 @@ export default function App() {
           id: `local-alarm-${Date.now()}`,
           userId: user?.id || 'local-user',
           ...payload,
+          spokenScript: cue,
           cachedDialogueId: null,
-          cachedAudioAssetId: 'bundled-auntie',
+          cachedAudioAssetId: null,
           cachedDialogueText: cue,
-          cachedAudioUrl: bundledAudio,
+          cachedAudioUrl: null,
           createdAt: now,
           updatedAt: now,
         };
@@ -395,10 +512,24 @@ export default function App() {
     }
 
     try {
+      let targetId = existingId;
       if (existingId) {
         await api.updateAlarm(existingId, payload);
       } else {
-        await api.createAlarm(payload);
+        const res = await api.createAlarm(payload);
+        targetId = res.alarm.id;
+      }
+      if (targetId) {
+        prewarmedIdsRef.current.add(targetId);
+        try {
+          const prepared = await api.prepareAlarmAudio(targetId, false);
+          if (prepared.audioUrl && prepared.audioUrl.startsWith('/api/audio/')) {
+            const blobUrl = await fetchAndCacheAudioBlobUrl(prepared.audioUrl);
+            URL.revokeObjectURL(blobUrl);
+          }
+        } catch {
+          // Alarm saves even if TTS is temporarily unavailable
+        }
       }
       await loadWorkspace();
     } catch (err) {
@@ -457,58 +588,44 @@ export default function App() {
 
   const handlePrepareAudio = async (alarm: AlarmItem) => {
     void unlockAudioEngine();
+    const isGuest = Boolean(user?.isGuest) || !user?.fullName?.trim();
     if (isLocalSession()) {
-      const cue = buildLocalAuntieCue({
-        userName: user?.fullName || 'kanna',
-        label: alarm.label,
+      const cue = buildLocalCustomAlarmCue({
+        customMessage: alarm.customContext || alarm.label,
         timeHhmm: alarm.timeHhmm,
         language: alarm.language,
         personalityMode: alarm.personalityMode,
-        routineCategory: alarm.routineCategory,
+        userName: isGuest ? null : user?.fullName?.trim() || null,
+        isGuest,
       });
-      const bundledAudio = getBundledAuntieAudioUrl({
-        routineCategory: alarm.routineCategory,
-        language: alarm.language,
-      });
-      setAlarms((prev) =>
+      const updateList = (prev: AlarmItem[]) =>
         prev.map((a) =>
           a.id === alarm.id
             ? {
                 ...a,
+                spokenScript: cue,
                 cachedDialogueText: cue,
-                cachedAudioUrl: a.cachedAudioUrl || bundledAudio,
-                cachedAudioAssetId: a.cachedAudioAssetId || 'bundled-auntie',
+                cachedAudioUrl: null,
+                cachedAudioAssetId: null,
               }
             : a
-        )
-      );
-      updateOfflineAlarms((prev) =>
-        prev.map((a) =>
-          a.id === alarm.id
-            ? {
-                ...a,
-                cachedDialogueText: cue,
-                cachedAudioUrl: a.cachedAudioUrl || bundledAudio,
-                cachedAudioAssetId: a.cachedAudioAssetId || 'bundled-auntie',
-              }
-            : a
-        )
-      );
+        );
+      setAlarms(updateList);
+      updateOfflineAlarms(updateList);
       return;
     }
     setPreparingId(alarm.id);
     setToastError('');
     try {
-      const prepared = await api.prepareAlarmAudio(
-        alarm.id,
-        Boolean(alarm.cachedAudioAssetId)
-      );
-      const blobUrl = await fetchAndCacheAudioBlobUrl(prepared.audioUrl);
-      URL.revokeObjectURL(blobUrl);
+      const prepared = await api.prepareAlarmAudio(alarm.id, true);
+      if (prepared.audioUrl && prepared.audioUrl.startsWith('/api/audio/')) {
+        const blobUrl = await fetchAndCacheAudioBlobUrl(prepared.audioUrl);
+        URL.revokeObjectURL(blobUrl);
+      }
       await loadWorkspace();
     } catch (err) {
       setToastError(
-        err instanceof Error ? err.message : 'Could not cache Auntie audio.'
+        err instanceof Error ? err.message : 'Could not refresh alarm audio.'
       );
     } finally {
       setPreparingId(null);
@@ -517,14 +634,16 @@ export default function App() {
 
   const handleCacheAllOffline = async (): Promise<number> => {
     if (isLocalSession()) {
-      throw new Error('Connect to the live server once to download Auntie WAV voice clips.');
+      throw new Error('Connect online once to download AI WAV voice clips.');
     }
     let cachedCount = 0;
     for (const alarm of alarms) {
       const prepared = await api.prepareAlarmAudio(alarm.id, false);
-      const blobUrl = await fetchAndCacheAudioBlobUrl(prepared.audioUrl);
-      URL.revokeObjectURL(blobUrl);
-      cachedCount += 1;
+      if (prepared.audioUrl && prepared.audioUrl.startsWith('/api/audio/')) {
+        const blobUrl = await fetchAndCacheAudioBlobUrl(prepared.audioUrl);
+        URL.revokeObjectURL(blobUrl);
+        cachedCount += 1;
+      }
     }
     await loadWorkspace();
     return cachedCount;
@@ -563,57 +682,6 @@ export default function App() {
       );
     } catch {
       queueOfflineCheckIn(alarm.id, dateKey);
-    }
-  };
-
-  const handleLoadStarterRoutine = async () => {
-    const applyLocalStarter = () => {
-      const starter = createLocalStarterAlarms(
-        user?.id || 'local-user',
-        user?.fullName || 'kanna',
-        preferences?.preferredLanguage || 'tanglish',
-        preferences?.defaultPersonalityMode || 'caring'
-      );
-      let added = 0;
-      const merge = (prev: AlarmItem[]) => {
-        const existingKeys = new Set(prev.map((a) => `${a.timeHhmm}-${a.label}`));
-        const toAdd = starter.filter(
-          (s) => !existingKeys.has(`${s.timeHhmm}-${s.label}`)
-        );
-        added = toAdd.length;
-        return [...prev, ...toAdd];
-      };
-      setAlarms(merge);
-      updateOfflineAlarms(merge);
-      if (added === 0) {
-        setToastError(
-          'All full-day routine time slots are already in your schedule.'
-        );
-      }
-    };
-
-    if (isLocalSession()) {
-      applyLocalStarter();
-      return;
-    }
-
-    try {
-      const res = await api.applyStarterRoutine();
-      if (res.addedCount === 0) {
-        setToastError(
-          'All full-day routine time slots are already in your schedule.'
-        );
-      } else {
-        await loadWorkspace();
-      }
-    } catch (err) {
-      if (isApiUnreachableError(err)) {
-        applyLocalStarter();
-        return;
-      }
-      setToastError(
-        err instanceof Error ? err.message : 'Unable to load preset routine.'
-      );
     }
   };
 
@@ -739,12 +807,17 @@ export default function App() {
           <AlarmDashboard
             user={user}
             alarms={alarms}
+            defaultLanguage={
+              preferences?.preferredLanguage === 'tamil' ? 'tamil' : 'english'
+            }
+            defaultMode={preferences?.defaultPersonalityMode || 'caring'}
             preparingId={preparingId}
             pendingSnooze={pendingSnooze}
             onCancelSnooze={() => setPendingSnooze(null)}
             onToggleAlarm={handleToggleAlarm}
             onCheckInAlarm={handleCheckInAlarm}
-            onLoadStarterRoutine={handleLoadStarterRoutine}
+            onExtractAlarm={handleExtractAlarm}
+            onCreateFromDraft={handleCreateFromDraft}
             onEditAlarm={(alarm) => {
               setEditingAlarm(alarm);
               setEditorOpen(true);
@@ -756,10 +829,11 @@ export default function App() {
             }}
             onPrepareAudio={handlePrepareAudio}
             onRingNow={triggerAlarm}
+            onSignInPrompt={handleSignOut}
           />
         )}
 
-        {activeTab === 'voice' && <VoiceStudioView />}
+        {activeTab === 'voice' && <VoiceStudioView user={user} />}
 
         {activeTab === 'goals' && (
           <GoalsMemoryView
@@ -994,7 +1068,7 @@ export default function App() {
       {editorOpen && (
         <AlarmEditorModal
           initialAlarm={editingAlarm}
-          defaultLanguage={preferences?.preferredLanguage || 'tanglish'}
+          defaultLanguage={preferences?.preferredLanguage || 'english'}
           defaultMode={preferences?.defaultPersonalityMode || 'caring'}
           onClose={() => setEditorOpen(false)}
           onSave={handleSaveAlarm}
@@ -1004,6 +1078,7 @@ export default function App() {
       {/* Full-Screen Ringing Screen */}
       {ringingState && !ringingState.inChallenge && (
         <AlarmRingingOverlay
+          user={user}
           alarm={ringingState.alarm}
           session={ringingState.session}
           onUpdateSession={(session) =>

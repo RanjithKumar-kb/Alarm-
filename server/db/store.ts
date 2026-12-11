@@ -22,6 +22,7 @@ export interface UserRecord {
   email: string;
   passwordHash: string;
   fullName: string;
+  isGuest?: boolean;
   role: 'user' | 'admin';
   onboardingCompleted: boolean;
   createdAt: string;
@@ -67,6 +68,7 @@ export interface AlarmRecord {
   challengeType: ChallengeType;
   challengeTarget: string;
   customContext: string;
+  spokenScript?: string;
   routineCategory?: RoutineCategory;
   durationMinutes?: number;
   completedDates?: string[];
